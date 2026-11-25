@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 — 2026-11-25
+
+### Features
+- ForeverTV is now **Gazzik's TV**, a Gazzik Industries Telecom device: new painted copper-and-brass casing with a
+  riveted TUNE knob, power lever, speaker, amber bulb and rabbit-ear antenna (`/ftv tv`).
+- The model plate on the casing shows the TV's own serial number and maker in its tooltip.
+- With the TV on and no picture yet, the screen says NO SIGNAL in green phosphor.
+
+### Changes
+- The addon, the tray app, its windows and notifications and the browser extension are called Gazzik's TV.
+  `/ftv`, the addon folder, saved settings and the app's data folder stay the same.
+- The casing edges repeat their rivets instead of stretching, and the casing no longer covers the title and footer
+  strips of the frame.
+
+### Bug fixes
+- None.
+
 ## 0.1.0 — 2026-11-15
 
 ### Features

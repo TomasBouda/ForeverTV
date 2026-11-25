@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (prototype); supersedes the colour-block construction and no-media-files portions of [0003](0003-optional-tv-casing-outside-the-frame.md).
 - **Status note:** [0005](0005-controls-in-the-tv-casing.md) supersedes decorative dials, visible plain controls in TV mode, and the entirely-outside-frame art restriction for title/footer bezel strips. It adds a fifth atlas with complete painted control states.
+- **Superseded in part:** [0011](0011-gazziks-tv-rebrand.md) replaces the BILGEBOX art, its rail sizes and the stretched profiles.
 - **Date:** 2026-11-14
 
 ## Context

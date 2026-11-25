@@ -10,3 +10,4 @@
 - [0008. The video stays directly above WoW when WoW is not the active window](0008-video-stays-above-wow-out-of-focus.md)
 - [0009. The project is renamed from ForeverScreen to ForeverTV](0009-renamed-to-forevertv.md)
 - [0010. One tag releases the app, the addon and the extension](0010-release-pipeline.md)
+- [0011. ForeverTV becomes Gazzik's TV, a device of the Gazzik's line](0011-gazziks-tv-rebrand.md)

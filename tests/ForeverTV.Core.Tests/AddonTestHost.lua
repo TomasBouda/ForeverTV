@@ -31,9 +31,12 @@ function methods:SetAllPoints(relative)
     self:SetPoint("TOPLEFT", relative, "TOPLEFT", 0, 0)
     self:SetPoint("BOTTOMRIGHT", relative, "BOTTOMRIGHT", 0, 0)
 end
-function methods:SetSize(width, height) self.width, self.height = width, height end
-function methods:SetWidth(width) self.width = width end
-function methods:SetHeight(height) self.height = height end
+local function SizeChanged(self)
+    if self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self, self.width, self.height) end
+end
+function methods:SetSize(width, height) self.width, self.height = width, height; SizeChanged(self) end
+function methods:SetWidth(width) self.width = width; SizeChanged(self) end
+function methods:SetHeight(height) self.height = height; SizeChanged(self) end
 function methods:GetWidth() return self.width end
 function methods:GetHeight() return self.height end
 function methods:SetScale(scale) self.scale = scale end
@@ -94,6 +97,8 @@ GameTooltip = Object("GameTooltip", "GameTooltip", UIParent)
 GameTooltip:Hide()
 function methods:SetOwner(owner, anchor) self.owner, self.anchor = owner, anchor end
 function methods:GetOwner() return self.owner end
+function methods:SetText(text) self.text = text; self.lines = {} end
+function methods:AddLine(text) table.insert(self.lines, text) end
 
 function Login()
     for _, object in ipairs(Objects) do

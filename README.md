@@ -1,7 +1,8 @@
-# ForeverTV
+# ForeverTV (Gazzik's TV)
 
 Prototype. Shows a video in a Windows window that follows a frame drawn by an addon in WoW Forever, so it looks like
-part of the game. See [ADR 0001](docs/decisions/0001-video-window-follows-addon-markers.md).
+part of the game. Players see it as **Gazzik's TV**, a device of the Gazzik's line
+([ADR 0011](docs/decisions/0011-gazziks-tv-rebrand.md)). See [ADR 0001](docs/decisions/0001-video-window-follows-addon-markers.md).
 
 | Part | Where |
 |---|---|

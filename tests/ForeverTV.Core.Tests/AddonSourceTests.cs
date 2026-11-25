@@ -50,8 +50,7 @@ public class AddonSourceTests
         var script = RunAddon();
         var expected = new Dictionary<string, (int Width, int Height)>
         {
-            ["rails"] = (256, 128), ["controls"] = (64, 256),
-            ["antenna"] = (128, 128), ["badge"] = (256, 32), ["switches"] = (128, 128)
+            ["rails"] = (512, 256), ["column"] = (128, 256), ["switches"] = (128, 128)
         };
         var referenced = new HashSet<string>();
         const string prefix = @"Interface\AddOns\ForeverTV\art\";
@@ -227,7 +226,7 @@ public class AddonSourceTests
                     (object.kind == "FontString" or object.template or object.scripts.OnMouseDown) then
                     table.insert(plain, object)
                 end
-                if object.kind == "FontString" and string.find(object.text or "", "Start the ForeverTV") then
+                if object.kind == "FontString" and string.find(object.text or "", "Its picture appears here") then
                     table.insert(plain, object)
                 end
             end
@@ -302,6 +301,57 @@ public class AddonSourceTests
             SlashCmdList.FOREVERTV("")
             assert(ForeverTVFrame:IsShown() and ForeverTVDB.skin == "tv")
             assert(not ForeverTVDB.paused)
+            """);
+    }
+    [Theory]
+    [InlineData(252, 195)]
+    [InlineData(1100, 700)]
+    public void Casing_runs_close_every_side_and_the_model_plate_shows_the_serial(int width, int height)
+    {
+        var script = RunAddon("{ skin = 'tv', shown = true, width = 800, height = 500 }");
+        script.Globals["TestWidth"] = width;
+        script.Globals["TestHeight"] = height;
+        script.DoString("""
+            ForeverTVFrame:SetSize(TestWidth, TestHeight)
+            local frame = Bounds(ForeverTVFrame)
+            -- Every shown casing texture together covers the four sides without a gap.
+            local function Covered(x, y)
+                for _, object in ipairs(Objects) do
+                    if object.kind == "Texture" and object.shown and object.texture
+                        and IsDescendant(object, ForeverTVSkin) then
+                        local art = Bounds(object)
+                        if x >= art.left and x < art.left + art.width and y >= art.top and y < art.top + art.height then
+                            return true
+                        end
+                    end
+                end
+                return false
+            end
+            local x = frame.left - 59
+            while x < frame.left + frame.width + 39 do
+                assert(Covered(x, frame.top - 30) and Covered(x, frame.top + frame.height + 30), "Gap at x " .. x)
+                x = x + 1
+            end
+            local y = frame.top - 51
+            while y < frame.top + frame.height + 55 do
+                assert(Covered(frame.left + frame.width + 97, y), "Column gap at y " .. y)
+                if y >= frame.top and y < frame.top + frame.height then
+                    assert(Covered(frame.left - 30, y) and Covered(frame.left + frame.width + 20, y), "Gap at y " .. y)
+                end
+                y = y + 1
+            end
+            local badge
+            for _, object in ipairs(Objects) do
+                if object.kind == "FontString" and object.text == "Gazzik's TV" then badge = object.parent end
+            end
+            badge.scripts.OnEnter(badge)
+            assert(GameTooltip.text == "Gazzik's TV")
+            local serial = ForeverTVDB.serial
+            assert(string.find(serial, "^GZK%-TV%-%x%x%x%x%-%x%x%x7"))
+            assert(GameTooltip.lines[2] == "S/N " .. serial)
+            badge.scripts.OnLeave(badge)
+            badge.scripts.OnEnter(badge)
+            assert(ForeverTVDB.serial == serial)
             """);
     }
 }

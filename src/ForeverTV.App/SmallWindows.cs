@@ -35,7 +35,7 @@ internal static class LinkPrompt
     {
         using var form = new Form
         {
-            Text = "ForeverTV - play in WoW",
+            Text = "Gazzik's TV - play in WoW",
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
@@ -71,7 +71,7 @@ internal sealed class LogWindow : Form
     public LogWindow(string folder)
     {
         _folder = folder;
-        Text = "ForeverTV - log";
+        Text = "Gazzik's TV - log";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(900, 520);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(4) };

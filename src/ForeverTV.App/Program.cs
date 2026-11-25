@@ -56,12 +56,12 @@ internal static class Program
         var tray = new NotifyIcon
         {
             Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application,
-            Text = "ForeverTV",
+            Text = "Gazzik's TV",
             Visible = true,
             ContextMenuStrip = new ContextMenuStrip(),
         };
 
-        void Toast(string text, ToolTipIcon icon = ToolTipIcon.Info) => tray.ShowBalloonTip(5000, "ForeverTV", text, icon);
+        void Toast(string text, ToolTipIcon icon = ToolTipIcon.Info) => tray.ShowBalloonTip(5000, "Gazzik's TV", text, icon);
 
         // Every way in (tray menu, API, a second start) ends here, on the UI thread.
         void PlayNow(VideoRequest request, string source)
@@ -110,7 +110,7 @@ internal static class Program
         {
             if (updater.State != UpdateState.ReadyToInstall || announced) return;
             announced = true;
-            Toast($"ForeverTV {updater.Available?.Version} is ready. Tray menu: Update and restart.");
+            Toast($"Gazzik's TV {updater.Available?.Version} is ready. Tray menu: Update and restart.");
         });
 
         BuildMenu();
@@ -154,7 +154,7 @@ internal static class Program
         {
             var menu = tray.ContextMenuStrip!;
             menu.Items.Clear();
-            menu.Items.Add(new ToolStripMenuItem($"ForeverTV {version}") { Enabled = false });
+            menu.Items.Add(new ToolStripMenuItem($"Gazzik's TV {version}") { Enabled = false });
             var now = overlay.Current is null ? "No video" : currentTitle ?? overlay.Current.VideoId;
             menu.Items.Add(new ToolStripMenuItem((overlay.Playing && overlay.Current is not null ? "Playing: " : "Paused: ") + Shorten(now)) { Enabled = false, Visible = overlay.Current is not null });
             menu.Items.Add(new ToolStripSeparator());
@@ -191,7 +191,7 @@ internal static class Program
                 }, null, async (_, _) =>
                 {
                     var found = await updater.CheckAsync();
-                    if (!found && updater.State == UpdateState.UpToDate) Toast($"ForeverTV {version} is the latest.");
+                    if (!found && updater.State == UpdateState.UpToDate) Toast($"Gazzik's TV {version} is the latest.");
                     else if (updater.State == UpdateState.Failed) Toast($"Update check failed: {updater.Error}", ToolTipIcon.Warning);
                 }) { Enabled = updater.State is not (UpdateState.Checking or UpdateState.Downloading) });
             menu.Items.Add(new ToolStripMenuItem("Logs", null, (_, _) => new LogWindow(logFolder).Show()));

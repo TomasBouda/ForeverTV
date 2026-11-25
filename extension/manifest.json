@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "ForeverTV - Play in WoW",
-  "short_name": "ForeverTV",
-  "version": "0.1.0",
-  "description": "Sends the YouTube video you are watching to ForeverTV in WoW Forever.",
+  "name": "Gazzik's TV - Play in WoW",
+  "short_name": "Gazzik's TV",
+  "version": "0.2.0",
+  "description": "Sends the YouTube video you are watching to Gazzik's TV (ForeverTV) in WoW Forever.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",

@@ -1,6 +1,7 @@
 # 0005. Playback, power and resize controls are built into the TV casing
 
 - **Status:** Accepted (prototype)
+- **Superseded in part:** [0011](0011-gazziks-tv-rebrand.md) drops the title/footer bezel strips and repaints the controls.
 - **Date:** 2026-11-14
 - **Supersedes:** decorative dials and visible plain controls in TV mode in [0003](0003-optional-tv-casing-outside-the-frame.md) and [0004](0004-painted-tv-casing.md), plus their outside-frame restriction for title/footer bezel strips.
 

@@ -1,6 +1,6 @@
-# ForeverTV
+# Gazzik's TV (ForeverTV)
 
-Watch YouTube inside WoW Forever. Put a TV anywhere on your screen, send it a video from your browser with one click, and keep playing while it runs: the video looks like part of the game, and clicks go straight through it to the world.
+Watch YouTube inside WoW Forever on a Gazzik Industries television. Put a TV anywhere on your screen, send it a video from your browser with one click, and keep playing while it runs: the video looks like part of the game, and clicks go straight through it to the world.
 
 **This addon does nothing on its own.** You need:
 

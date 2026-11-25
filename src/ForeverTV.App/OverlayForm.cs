@@ -188,8 +188,8 @@ internal sealed class OverlayForm : Form
         e.Graphics.FillRectangle(bar, _sweep, 0, 8, ClientSize.Height);
         using var font = new Font("Consolas", 11f);
         var heading = _current is null
-            ? "ForeverTV - no video yet\nTray icon: Paste YouTube link, or Play in WoW in the browser."
-            : "ForeverTV" + (_playing ? "" : " - PAUSED");
+            ? "Gazzik's TV - no video yet\nTray icon: Paste YouTube link, or Play in WoW in the browser."
+            : "Gazzik's TV" + (_playing ? "" : " - PAUSED");
         e.Graphics.DrawString(heading + "\n" + _stats, font, Brushes.White, 12, 12);
     }
 

@@ -1,8 +1,8 @@
 ## Interface: 16001
-## Title: ForeverTV
-## Notes: Prototype: a frame with corner markers that the ForeverTV desktop app follows with its video window. /ftv
+## Title: Gazzik's TV
+## Notes: Gazzik's TV: YouTube in WoW Forever on a goblin TV. Needs the Gazzik's TV app for Windows (ForeverTV). /ftv
 ## Author: Tomas Bouda
-## Version: 0.1.0
+## Version: 0.2.0
 ## SavedVariables: ForeverTVDB
 ## X-Curse-Project-ID: 1805915
 

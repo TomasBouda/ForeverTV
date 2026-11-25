@@ -7,7 +7,7 @@ settings in the CurseForge author console. Files go up through the release workf
 
 | Field | Value |
 | --- | --- |
-| Project name | ForeverTV |
+| Project name | Gazzik's TV (ForeverTV); renaming the CurseForge project is Tomáš's call (ADR 0011) |
 | Summary | `summary.txt` |
 | Description | `description.md` (switch the editor to Markdown, then paste) |
 | Main category | Miscellaneous |

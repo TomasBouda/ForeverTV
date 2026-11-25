@@ -1,4 +1,4 @@
--- ForeverTV. Draws a frame with four corner markers; the desktop app finds them on the screen and lays its
+-- Gazzik's TV (the ForeverTV addon; ADR 0011 keeps the folder, ForeverTVDB and /ftv). Draws a frame with four corner markers; the desktop app finds them on the screen and lays its
 -- click-through video window over the black area, so clicks on the video land here, also in combat. The only thing
 -- the app reads besides the position is the play state cell right of the top-left marker. No game data is read or
 -- shown to the app.
@@ -15,6 +15,12 @@ local DEFAULT_VIDEO_WIDTH, DEFAULT_VIDEO_HEIGHT = 640, 360
 local MAGENTA, GREEN, CYAN = { 1, 0, 1 }, { 0, 1, 0 }, { 0, 1, 1 }
 
 local PLAY_BUTTON_WIDTH = 64
+
+-- Gazzik's line (ADR 0011): the TV is a Gazzik Telecom device. Its name sits on the model plate of the casing.
+local TITLE = "Gazzik's TV"
+local MAKER = "GAZZIK INDUSTRIES UNLIMITED \194\183 TELECOM"
+-- The CRT phosphor green of Gazzik's devices (design/gazziks/style.md), dimmed text on the empty screen.
+local PHOSPHOR = { 0.22, 1, 0.48 }
 
 local frame = CreateFrame("Frame", "ForeverTVFrame", UIParent)
 frame:Hide()
@@ -44,7 +50,7 @@ playButton:SetPoint("RIGHT", closeButton, "LEFT", -4, 0)
 
 local footer = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 footer:SetPoint("LEFT", frame, "BOTTOMLEFT", 8, FOOTER_HEIGHT / 2)
-footer:SetText("Drag to move, corner to resize. /ftv hides it, /ftv pause | play.")
+footer:SetText("Drag to move, corner to resize. /ftv hides it, /ftv tv for the casing.")
 
 -- One UI unit = one physical pixel, as on the PixelBridge strip, so that a marker cell is exactly 6 px.
 local function ApplyScale()
@@ -59,7 +65,7 @@ local function Round(value)
 end
 
 local function Refresh()
-    title:SetText("ForeverTV")
+    title:SetText(TITLE)
 end
 
 local function SavePlace()
@@ -110,7 +116,7 @@ videoBackground:SetColorTexture(0, 0, 0, 1)
 
 local waiting = video:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 waiting:SetPoint("CENTER", video, "CENTER", 0, 0)
-waiting:SetText("Start the ForeverTV app. Its picture appears here.")
+waiting:SetText("Start the Gazzik's TV app (ForeverTV). Its picture appears here.")
 
 -- Swallow clicks and the wheel on the video so they do not fall through to the world under the frame.
 video:SetScript("OnClick", function() end)
@@ -197,8 +203,38 @@ Marker("TOPRIGHT", -BAND, -TITLE_HEIGHT, GREEN, CYAN, MAGENTA)
 Marker("BOTTOMLEFT", BAND, FOOTER_HEIGHT, CYAN, MAGENTA, GREEN)
 Marker("BOTTOMRIGHT", -BAND, FOOTER_HEIGHT, MAGENTA, CYAN, GREEN)
 
--- Rails and controls surround the original frame. Brass strips cover only the title/footer interiors;
--- the video, marker band and state cell keep their original anchors, sizes and colours.
+-- The Gazzik's TV casing (ADR 0011) surrounds the original frame and never enters it: the video, the marker bands and
+-- the state cell keep their original anchors, sizes and colours. One UI unit is one pixel of the art (0.4 of the
+-- painting in tools/TVArt). Corners are fixed; the straight runs repeat a painted tile and cut the last one short.
+local CASING_LEFT, CASING_TOP, CASING_RIGHT, CASING_BOTTOM = 60, 52, 40, 56
+local COLUMN_WIDTH = 114
+local ART = "Interface\\AddOns\\ForeverTV\\art\\"
+-- Atlas rectangles { atlas, left, top, right, bottom } in pixels; tools/TVArt/README.md has the slice contract.
+local ATLAS = {
+    rails = { 512, 256 }, column = { 128, 256 },
+    topLeft = { "rails", 298, 0, 374, 52 }, topTile = { "rails", 374, 0, 446, 52 },
+    topRight = { "rails", 446, 0, 512, 52 },
+    bottomLeft = { "rails", 0, 0, 152, 56 }, bottomTile = { "rails", 152, 0, 232, 56 },
+    bottomRight = { "rails", 232, 0, 298, 56 },
+    leftTop = { "rails", 0, 64, 60, 136 }, leftTile = { "rails", 60, 64, 120, 106 },
+    leftBottom = { "rails", 120, 64, 180, 108 },
+    rightTop = { "rails", 180, 64, 220, 142 }, rightTile = { "rails", 220, 64, 260, 104 },
+    rightBottom = { "rails", 260, 64, 300, 86 },
+    plate = { "rails", 300, 64, 382, 88 }, antenna = { "rails", 0, 160, 260, 206 },
+    columnTop = { "column", 0, 0, 114, 156 }, columnTile = { "column", 0, 248, 114, 252 },
+    columnBottom = { "column", 0, 160, 114, 248 },
+}
+
+-- A Gazzik's line serial number (the GazzikKit format, kept here: ADR 0011), made once per account.
+local function Serial()
+    if not ForeverTVDB.serial then
+        local serial = string.format("GZK-TV-%04X-%03X7", math.random(0, 65535), math.random(0, 4095))
+        if math.random(1, 8) == 1 then serial = serial .. "-REFURB" end
+        ForeverTVDB.serial = serial
+    end
+    return ForeverTVDB.serial
+end
+
 local function CreateTVSkin()
     local skin = CreateFrame("Frame", "ForeverTVSkin", frame)
     skin:SetAllPoints(frame)
@@ -209,17 +245,32 @@ local function CreateTVSkin()
         StopSizing()
     end)
 
-    -- Original painted masters, crop coordinates and the deterministic build live in tools/TVArt.
-    -- UV rectangles exclude unused atlas pixels. Fixed caps never stretch with the frame.
-    local function Art(parent, name, u1, u2, v1, v2)
-        local texture = parent:CreateTexture(nil, "ARTWORK")
-        texture:SetTexture("Interface\\AddOns\\ForeverTV\\art\\" .. name)
+    -- A piece of an atlas at its own pixel size; a cut tile shows only its first width or height pixels.
+    local function Shape(texture, name, width, height)
+        local piece = ATLAS[name]
+        local size = ATLAS[piece[1]]
+        local u1, u2 = piece[2] / size[1], piece[4] / size[1]
+        local v1, v2 = piece[3] / size[2], piece[5] / size[2]
+        if width then u2 = u1 + (u2 - u1) * width / (piece[4] - piece[2]) end
+        if height then v2 = v1 + (v2 - v1) * height / (piece[5] - piece[3]) end
         texture:SetTexCoord(u1, u2, v1, v2)
+        texture:SetSize(width or (piece[4] - piece[2]), height or (piece[5] - piece[3]))
+    end
+
+    local function Piece(parent, name)
+        local texture = parent:CreateTexture(nil, "ARTWORK")
+        texture:SetTexture(ART .. ATLAS[name][1])
+        Shape(texture, name)
         return texture
     end
 
-    local function Panel()
-        local panel = CreateFrame("Frame", nil, skin)
+    local function Fixed(parent, name, point)
+        local texture = Piece(parent, name)
+        texture:SetPoint(point, parent, point, 0, 0)
+        return texture
+    end
+
+    local function Draggable(panel)
         panel:EnableMouse(true)
         panel:RegisterForDrag("LeftButton")
         panel:SetScript("OnDragStart", frame:GetScript("OnDragStart"))
@@ -227,67 +278,92 @@ local function CreateTVSkin()
         return panel
     end
 
+    local function Panel()
+        return Draggable(CreateFrame("Frame", nil, skin))
+    end
+
     local top = Panel()
-    top:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -22, 0)
-    top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 60, 0)
-    top:SetHeight(28)
-
+    top:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -CASING_LEFT, 0)
+    top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", CASING_RIGHT, 0)
+    top:SetHeight(CASING_TOP)
     local bottom = Panel()
-    bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -22, 0)
-    bottom:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 60, 0)
-    bottom:SetHeight(22)
-
+    bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -CASING_LEFT, 0)
+    bottom:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", CASING_RIGHT, 0)
+    bottom:SetHeight(CASING_BOTTOM)
     local left = Panel()
     left:SetPoint("TOPRIGHT", frame, "TOPLEFT", 0, 0)
     left:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", 0, 0)
-    left:SetWidth(22)
-
+    left:SetWidth(CASING_LEFT)
     local right = Panel()
     right:SetPoint("TOPLEFT", frame, "TOPRIGHT", 0, 0)
     right:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", 0, 0)
-    right:SetWidth(60)
+    right:SetWidth(CASING_RIGHT)
+    local column = Panel()
+    column:SetPoint("TOPLEFT", frame, "TOPRIGHT", CASING_RIGHT, CASING_TOP)
+    column:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", CASING_RIGHT, -CASING_BOTTOM)
+    column:SetWidth(COLUMN_WIDTH)
 
-    local function Horizontal(rail, y, height)
-        local first = Art(rail, "rails", 0, 22 / 256, y / 128, (y + height) / 128)
-        first:SetPoint("TOPLEFT", rail, "TOPLEFT", 0, 0)
-        first:SetPoint("BOTTOMLEFT", rail, "BOTTOMLEFT", 0, 0)
-        first:SetWidth(22)
-        local last = Art(rail, "rails", 196 / 256, 1, y / 128, (y + height) / 128)
-        last:SetPoint("TOPRIGHT", rail, "TOPRIGHT", 0, 0)
-        last:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", 0, 0)
-        last:SetWidth(60)
-        local middle = Art(rail, "rails", 22 / 256, 196 / 256, y / 128, (y + height) / 128)
-        middle:SetPoint("TOPLEFT", first, "TOPRIGHT", 0, 0)
-        middle:SetPoint("BOTTOMRIGHT", last, "BOTTOMLEFT", 0, 0)
+    Fixed(top, "topLeft", "TOPLEFT")
+    Fixed(top, "topRight", "TOPRIGHT")
+    Fixed(bottom, "bottomLeft", "TOPLEFT")
+    Fixed(bottom, "bottomRight", "TOPRIGHT")
+    Fixed(left, "leftTop", "TOPLEFT")
+    Fixed(left, "leftBottom", "BOTTOMLEFT")
+    Fixed(right, "rightTop", "TOPLEFT")
+    Fixed(right, "rightBottom", "BOTTOMLEFT")
+    Fixed(column, "columnTop", "TOPLEFT")
+    Fixed(column, "columnBottom", "BOTTOMLEFT")
+
+    -- Straight runs: tiles from 'first' pixels after the panel's start to 'last' pixels before its end.
+    -- 'extra' is how much longer the panel is than the frame side it follows.
+    local runs = {
+        { panel = top, name = "topTile", across = true, first = 76, last = 66, extra = CASING_LEFT + CASING_RIGHT },
+        { panel = bottom, name = "bottomTile", across = true, first = 152, last = 66,
+          extra = CASING_LEFT + CASING_RIGHT },
+        { panel = left, name = "leftTile", first = 72, last = 44, extra = 0 },
+        { panel = right, name = "rightTile", first = 78, last = 22, extra = 0 },
+        { panel = column, name = "columnTile", first = 156, last = 88, extra = CASING_TOP + CASING_BOTTOM },
+    }
+
+    local function Layout()
+        local width, height = frame:GetWidth(), frame:GetHeight()
+        if not width or not height then return end
+        for _, run in ipairs(runs) do
+            local piece = ATLAS[run.name]
+            local step, length
+            if run.across then
+                step = piece[4] - piece[2]
+                length = width + run.extra - run.first - run.last
+            else
+                step = piece[5] - piece[3]
+                length = height + run.extra - run.first - run.last
+            end
+            run.tiles = run.tiles or {}
+            local count = math.max(0, math.ceil(length / step))
+            local index = 1
+            while index <= count do
+                local offset = run.first + (index - 1) * step
+                local size = math.min(step, length - (index - 1) * step)
+                local tile = run.tiles[index]
+                if not tile then
+                    tile = Piece(run.panel, run.name)
+                    if run.across then
+                        tile:SetPoint("TOPLEFT", run.panel, "TOPLEFT", offset, 0)
+                    else
+                        tile:SetPoint("TOPLEFT", run.panel, "TOPLEFT", 0, -offset)
+                    end
+                    run.tiles[index] = tile
+                end
+                if run.across then Shape(tile, run.name, size, nil) else Shape(tile, run.name, nil, size) end
+                tile:Show()
+                index = index + 1
+            end
+            while run.tiles[index] do
+                run.tiles[index]:Hide()
+                index = index + 1
+            end
+        end
     end
-    Horizontal(top, 0, 28)
-    Horizontal(bottom, 32, 22)
-
-    local titleBezel = Art(skin, "rails", 22 / 256, 196 / 256, 0, 28 / 128)
-    titleBezel:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-    titleBezel:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-    titleBezel:SetHeight(TITLE_HEIGHT)
-    local footerBezel = Art(skin, "rails", 22 / 256, 196 / 256, 32 / 128, 54 / 128)
-    footerBezel:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-    footerBezel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-    footerBezel:SetHeight(FOOTER_HEIGHT)
-
-    local side = Art(left, "rails", 0, 22 / 256, 64 / 128, 1)
-    side:SetAllPoints(left)
-
-    -- At the minimum frame height (195), 124 + 64 fixed pixels leave a 7-pixel middle.
-    -- Controls and speaker keep their dimensions; only a pixel-identical brass row stretches.
-    local controls = Art(right, "controls", 0, 60 / 64, 0, 124 / 256)
-    controls:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
-    controls:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, 0)
-    controls:SetHeight(124)
-    local speaker = Art(right, "controls", 0, 60 / 64, 160 / 256, 224 / 256)
-    speaker:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 0, 0)
-    speaker:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, 0)
-    speaker:SetHeight(64)
-    local middle = Art(right, "controls", 0, 60 / 64, 128 / 256, 132 / 256)
-    middle:SetPoint("TOPLEFT", controls, "BOTTOMLEFT", 0, 0)
-    middle:SetPoint("BOTTOMRIGHT", speaker, "TOPRIGHT", 0, 0)
 
     local function Tooltip(control, text)
         control:SetScript("OnEnter", function(self)
@@ -301,27 +377,73 @@ local function CreateTVSkin()
         end)
     end
 
-    -- Two painted pointer states avoid relying on texture rotation support in Interface 16001.
-    local tune = CreateFrame("Button", "ForeverTVTune", right)
-    tune:SetPoint("TOPLEFT", right, "TOPLEFT", 6, -8)
-    tune:SetSize(48, 48)
-    tvTuneTexture = Art(tune, "switches", 0, 0.5, 0, 0.5)
+    -- The model plate carries the name; its tooltip the maker plate text and the serial number.
+    local badge = Draggable(CreateFrame("Frame", nil, top))
+    -- Shown a little larger than painted so that the name fits between the plate's rivets.
+    badge:SetSize(100, 29)
+    badge:SetPoint("CENTER", frame, "TOP", 0, 30)
+    Piece(badge, "plate"):SetAllPoints(badge)
+    local brand = badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    brand:SetPoint("CENTER", badge, "CENTER", 0, 0)
+    brand:SetTextColor(0.25, 0.12, 0.025, 1)
+    brand:SetShadowColor(1, 0.82, 0.35, 1)
+    brand:SetShadowOffset(0, -1)
+    brand:SetText(TITLE)
+    badge:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(TITLE)
+        GameTooltip:AddLine(MAKER, 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("S/N " .. Serial(), 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Price: free. Gazzik is still upset about that.", PHOSPHOR[1], PHOSPHOR[2], PHOSPHOR[3])
+        GameTooltip:Show()
+    end)
+    badge:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    local antenna = Piece(top, "antenna")
+    antenna:SetPoint("BOTTOMLEFT", frame, "TOP", -93, 46)
+
+    -- The title and footer strips become dark screen glass; the marker bands between them stay as they are.
+    local glassTop = skin:CreateTexture(nil, "ARTWORK")
+    glassTop:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    glassTop:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    glassTop:SetHeight(TITLE_HEIGHT)
+    glassTop:SetColorTexture(0.02, 0.03, 0.025, 1)
+    local glassBottom = skin:CreateTexture(nil, "ARTWORK")
+    glassBottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    glassBottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    glassBottom:SetHeight(FOOTER_HEIGHT)
+    glassBottom:SetColorTexture(0.02, 0.03, 0.025, 1)
+
+    -- The screen without a picture, in dim phosphor so that it stays far from the marker green.
+    local noSignal = skin:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    noSignal:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    noSignal:SetTextColor(PHOSPHOR[1], PHOSPHOR[2], PHOSPHOR[3], 0.55)
+    noSignal:SetText("NO SIGNAL\nStart the Gazzik's TV app (ForeverTV).")
+
+    -- The painted knob in two pointer states avoids relying on texture rotation support in Interface 16001.
+    local tune = CreateFrame("Button", "ForeverTVTune", column)
+    tune:SetPoint("TOPLEFT", column, "TOPLEFT", 25, -50)
+    tune:SetSize(64, 64)
+    tvTuneTexture = tune:CreateTexture(nil, "OVERLAY")
+    tvTuneTexture:SetTexture(ART .. "switches")
+    tvTuneTexture:SetTexCoord(0, 0.5, 0, 0.5)
     tvTuneTexture:SetAllPoints(tune)
     tune:SetScript("OnClick", function() SetPaused(not ForeverTVDB.paused) end)
     Tooltip(tune, "Play/Pause")
 
-    local power = CreateFrame("Button", "ForeverTVPower", right)
-    power:SetPoint("TOPLEFT", right, "TOPLEFT", 6, -68)
-    power:SetSize(48, 48)
-    local powerTexture = Art(power, "switches", 0, 0.5, 0.5, 1)
-    powerTexture:SetAllPoints(power)
+    -- The lever painted under the knob.
+    local power = CreateFrame("Button", "ForeverTVPower", column)
+    power:SetPoint("TOPLEFT", column, "TOPLEFT", 34, -112)
+    power:SetSize(48, 42)
     power:SetScript("OnClick", function() frame:Hide() end)
     Tooltip(power, "Power off (/ftv to turn on)")
 
-    local crank = CreateFrame("Button", "ForeverTVResize", bottom)
-    crank:SetPoint("BOTTOMRIGHT", bottom, "BOTTOMRIGHT", -6, 0)
-    crank:SetSize(32, 32)
-    local crankTexture = Art(crank, "switches", 0.5, 1, 0.5, 1)
+    local crank = CreateFrame("Button", "ForeverTVResize", column)
+    crank:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 6, -6)
+    crank:SetSize(48, 48)
+    local crankTexture = crank:CreateTexture(nil, "OVERLAY")
+    crankTexture:SetTexture(ART .. "switches")
+    crankTexture:SetTexCoord(0.5, 1, 0.5, 1)
     crankTexture:SetAllPoints(crank)
     crank:SetScript("OnMouseDown", StartSizing)
     crank:SetScript("OnMouseUp", StopSizing)
@@ -331,22 +453,8 @@ local function CreateTVSkin()
         if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
     end)
 
-    -- Copper rabbit ears are a separate transparent sprite, wholly above the top rail.
-    local antenna = Art(top, "antenna", 0, 1, 0, 1)
-    antenna:SetSize(104, 104)
-    antenna:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 10, 0)
-
-    local badge = CreateFrame("Frame", nil, top)
-    badge:SetSize(146, 24)
-    badge:SetPoint("CENTER", top, "CENTER", 0, 0)
-    local plate = Art(badge, "badge", 0, 146 / 256, 0, 24 / 32)
-    plate:SetAllPoints(badge)
-    local brand = badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    brand:SetPoint("CENTER", badge, "CENTER", 0, 0)
-    brand:SetTextColor(0.25, 0.12, 0.025, 1)
-    brand:SetShadowColor(1, 0.82, 0.35, 1)
-    brand:SetShadowOffset(0, -1)
-    brand:SetText("BILGEBOX")
+    frame:SetScript("OnSizeChanged", Layout)
+    Layout()
     return skin
 end
 
