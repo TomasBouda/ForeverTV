@@ -11,3 +11,4 @@
 - [0009. The project is renamed from ForeverScreen to ForeverTV](0009-renamed-to-forevertv.md)
 - [0010. One tag releases the app, the addon and the extension](0010-release-pipeline.md)
 - [0011. ForeverTV becomes Gazzik's TV, a device of the Gazzik's line](0011-gazziks-tv-rebrand.md)
+- [0012. The service hatch: a settings board and a rat in a wheel](0012-service-hatch-and-rat.md)

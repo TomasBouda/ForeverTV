@@ -97,9 +97,21 @@ local function StopSizing()
     end
 end
 
+-- The LOCK switch on the TV's settings board keeps it where it is.
+local function Locked()
+    return ForeverTVDB and ForeverTVDB.locked
+end
+
 local function StartSizing()
+    if Locked() then return end
     frame.sizing = true
     frame:StartSizing("BOTTOMRIGHT")
+end
+
+local function StartMoving()
+    if Locked() then return end
+    frame.moving = true
+    frame:StartMoving()
 end
 
 -- The area under the video window. It takes the clicks that pass through.
@@ -121,17 +133,11 @@ waiting:SetText("Start the Gazzik's TV app (ForeverTV). Its picture appears here
 -- Swallow clicks and the wheel on the video so they do not fall through to the world under the frame.
 video:SetScript("OnClick", function() end)
 video:SetScript("OnMouseWheel", function() end)
-video:SetScript("OnDragStart", function()
-    frame.moving = true
-    frame:StartMoving()
-end)
+video:SetScript("OnDragStart", StartMoving)
 video:SetScript("OnDragStop", StopMoving)
 
 frame:RegisterForDrag("LeftButton")
-frame:SetScript("OnDragStart", function()
-    frame.moving = true
-    frame:StartMoving()
-end)
+frame:SetScript("OnDragStart", StartMoving)
 frame:SetScript("OnDragStop", StopMoving)
 
 local grip = CreateFrame("Button", nil, frame)
@@ -223,6 +229,20 @@ local ATLAS = {
     plate = { "rails", 300, 64, 382, 88 }, antenna = { "rails", 0, 160, 260, 206 },
     columnTop = { "column", 0, 0, 114, 156 }, columnTile = { "column", 0, 248, 114, 252 },
     columnBottom = { "column", 0, 160, 114, 248 },
+    -- The service hatch: the settings board, the rat's bay behind it, and the backs of the hatch and the board.
+    hatch = { 512, 256 }, bits = { 256, 256 },
+    board = { "hatch", 0, 0, 102, 222 }, bay = { "hatch", 104, 0, 206, 222 },
+    hatchBackTop = { "hatch", 208, 0, 322, 74 }, hatchBackBottom = { "hatch", 208, 76, 322, 150 },
+    hatchBackTile = { "hatch", 208, 156, 322, 160 }, boardBack = { "hatch", 324, 0, 426, 222 },
+    wheel = { "bits", 0, 0, 88, 88 },
+    rat1 = { "bits", 90, 0, 146, 56 }, rat2 = { "bits", 146, 0, 202, 56 }, rat3 = { "bits", 200, 0, 256, 56 },
+    rat4 = { "bits", 90, 58, 146, 114 }, ratIdle = { "bits", 146, 58, 202, 114 },
+    ratSleep = { "bits", 200, 58, 256, 114 },
+    dipUp = { "bits", 0, 120, 12, 144 }, dipDown = { "bits", 14, 120, 26, 144 },
+    pins = { "bits", 28, 120, 64, 148 }, jumper = { "bits", 66, 120, 78, 134 },
+    pad = { "bits", 80, 120, 102, 142 }, padDown = { "bits", 104, 120, 126, 142 },
+    ring = { "bits", 128, 120, 148, 140 },
+    latch = { "bits", 150, 120, 168, 148 }, latchOpen = { "bits", 170, 120, 188, 148 },
 }
 
 -- A Gazzik's line serial number (the GazzikKit format, kept here: ADR 0011), made once per account.
@@ -234,6 +254,8 @@ local function Serial()
     end
     return ForeverTVDB.serial
 end
+
+local ApplySkin
 
 local function CreateTVSkin()
     local skin = CreateFrame("Frame", "ForeverTVSkin", frame)
@@ -367,6 +389,7 @@ local function CreateTVSkin()
 
     local function Tooltip(control, text)
         control:SetScript("OnEnter", function(self)
+            if ForeverTVDB.noTips then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(text)
             GameTooltip:Show()
@@ -390,6 +413,7 @@ local function CreateTVSkin()
     brand:SetShadowOffset(0, -1)
     brand:SetText(TITLE)
     badge:SetScript("OnEnter", function(self)
+        if ForeverTVDB.noTips then return end
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(TITLE)
         GameTooltip:AddLine(MAKER, 0.8, 0.8, 0.8)
@@ -422,7 +446,7 @@ local function CreateTVSkin()
 
     -- The painted knob in two pointer states avoids relying on texture rotation support in Interface 16001.
     local tune = CreateFrame("Button", "ForeverTVTune", column)
-    tune:SetPoint("TOPLEFT", column, "TOPLEFT", 25, -50)
+    tune:SetPoint("TOPLEFT", column, "TOPLEFT", 25, -47)
     tune:SetSize(64, 64)
     tvTuneTexture = tune:CreateTexture(nil, "OVERLAY")
     tvTuneTexture:SetTexture(ART .. "switches")
@@ -453,6 +477,363 @@ local function CreateTVSkin()
         if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
     end)
 
+    -- The service hatch (ADR 0012). The latch on the column's left rim swings the whole control column open on its
+    -- right hinges: the front narrows towards them, then its back unfolds to the right. Behind it is the settings
+    -- board; its pull ring swings the board open on its left hinges, and behind that a rat runs in a wheel whose axle
+    -- drives the TV's dynamo. Neither door is saved, and the video, the markers and the state cell are never covered.
+    local HATCH_TIME = 0.3
+    local BOARD_LEFT, BOARD_TOP, BOARD_WIDTH, BOARD_HEIGHT = 6, 10, 102, 222
+    local TURN = 6.2831853
+
+    local function Button(parent, name, x, y)
+        local piece = ATLAS[name]
+        local button = CreateFrame("Button", nil, parent)
+        button:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+        button:SetSize(piece[4] - piece[2], piece[5] - piece[3])
+        button.texture = Piece(button, name)
+        button.texture:SetAllPoints(button)
+        return button
+    end
+
+    local function Sprite(texture, name)
+        Shape(texture, name)
+    end
+
+    local function Click()
+        if PlaySound and SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON then
+            pcall(PlaySound, SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        end
+    end
+
+    -- The column's inside: dark, with the board (or the rat's bay) at the top.
+    local interior = Panel()
+    interior:SetAllPoints(column)
+    interior:Hide()
+    local dark = interior:CreateTexture(nil, "BACKGROUND")
+    dark:SetAllPoints(interior)
+    dark:SetColorTexture(0.07, 0.045, 0.03, 1)
+
+    local bay = CreateFrame("Frame", "ForeverTVRatBay", interior)
+    bay:SetPoint("TOPLEFT", interior, "TOPLEFT", BOARD_LEFT, -BOARD_TOP)
+    bay:SetSize(BOARD_WIDTH, BOARD_HEIGHT)
+    Piece(bay, "bay"):SetAllPoints(bay)
+    local wheel = bay:CreateTexture(nil, "OVERLAY")
+    wheel:SetTexture(ART .. "bits")
+    Sprite(wheel, "wheel")
+    wheel:SetPoint("TOPLEFT", bay, "TOPLEFT", 6, -41)
+    local ratFrame = CreateFrame("Button", "ForeverTVRat", bay)
+    ratFrame:SetSize(56, 56)
+    ratFrame:SetPoint("TOPLEFT", bay, "TOPLEFT", 22, -66)
+    local rat = ratFrame:CreateTexture(nil, "OVERLAY")
+    rat:SetTexture(ART .. "bits")
+    Sprite(rat, "ratIdle")
+    rat:SetAllPoints(ratFrame)
+    local ratState = { angle = 0, phase = 0, pose = "ratIdle", sprint = 0 }
+    Tooltip(ratFrame, "The rat that powers the TV. Click to motivate him.")
+    bay:Hide()
+
+    local board = CreateFrame("Frame", nil, interior)
+    -- Hinged on its right edge: it narrows towards the hinges while it swings.
+    board:SetPoint("TOPRIGHT", interior, "TOPLEFT", BOARD_LEFT + BOARD_WIDTH, -BOARD_TOP)
+    board:SetSize(BOARD_WIDTH, BOARD_HEIGHT)
+    -- Above the rat's button too, which sits one level above the bay.
+    board:SetFrameLevel(bay:GetFrameLevel() + 3)
+    Piece(board, "board"):SetAllPoints(board)
+    local boardParts = CreateFrame("Frame", nil, board)
+    boardParts:SetAllPoints(board)
+
+    -- The front of the column while it swings, squeezed to its width, and the back that unfolds to its right.
+    local flap = CreateFrame("Frame", nil, skin)
+    flap:SetPoint("TOPRIGHT", column, "TOPRIGHT", 0, 0)
+    flap:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
+    flap:SetWidth(COLUMN_WIDTH)
+    flap:SetFrameLevel(column:GetFrameLevel() + 5)
+    local flapTop = Piece(flap, "columnTop")
+    flapTop:ClearAllPoints()
+    flapTop:SetPoint("TOPLEFT", flap, "TOPLEFT", 0, 0)
+    flapTop:SetPoint("TOPRIGHT", flap, "TOPRIGHT", 0, 0)
+    local flapBottom = Piece(flap, "columnBottom")
+    flapBottom:ClearAllPoints()
+    flapBottom:SetPoint("BOTTOMLEFT", flap, "BOTTOMLEFT", 0, 0)
+    flapBottom:SetPoint("BOTTOMRIGHT", flap, "BOTTOMRIGHT", 0, 0)
+    local flapMiddle = Piece(flap, "columnTile")
+    flapMiddle:ClearAllPoints()
+    flapMiddle:SetPoint("TOPLEFT", flapTop, "BOTTOMLEFT", 0, 0)
+    flapMiddle:SetPoint("BOTTOMRIGHT", flapBottom, "TOPRIGHT", 0, 0)
+    flap:Hide()
+    -- The open doors show their full backs to the right, outside the frame: the column's inside, and the board's
+    -- underside lying on it.
+    local hatchBack = CreateFrame("Button", nil, skin)
+    hatchBack:SetPoint("TOPLEFT", column, "TOPRIGHT", 0, 0)
+    hatchBack:SetPoint("BOTTOMLEFT", column, "BOTTOMRIGHT", 0, 0)
+    hatchBack:SetWidth(COLUMN_WIDTH)
+    hatchBack:SetFrameLevel(column:GetFrameLevel() + 5)
+    local backTop = Piece(hatchBack, "hatchBackTop")
+    backTop:ClearAllPoints()
+    backTop:SetPoint("TOPLEFT", hatchBack, "TOPLEFT", 0, 0)
+    backTop:SetPoint("TOPRIGHT", hatchBack, "TOPRIGHT", 0, 0)
+    local backBottom = Piece(hatchBack, "hatchBackBottom")
+    backBottom:ClearAllPoints()
+    backBottom:SetPoint("BOTTOMLEFT", hatchBack, "BOTTOMLEFT", 0, 0)
+    backBottom:SetPoint("BOTTOMRIGHT", hatchBack, "BOTTOMRIGHT", 0, 0)
+    local backMiddle = Piece(hatchBack, "hatchBackTile")
+    backMiddle:ClearAllPoints()
+    backMiddle:SetPoint("TOPLEFT", backTop, "BOTTOMLEFT", 0, 0)
+    backMiddle:SetPoint("BOTTOMRIGHT", backBottom, "TOPRIGHT", 0, 0)
+    hatchBack:Hide()
+    local boardBack = CreateFrame("Button", nil, skin)
+    boardBack:SetPoint("TOPLEFT", column, "TOPLEFT", BOARD_LEFT + BOARD_WIDTH, -BOARD_TOP)
+    boardBack:SetSize(BOARD_WIDTH, BOARD_HEIGHT)
+    boardBack:SetFrameLevel(column:GetFrameLevel() + 7)
+    Piece(boardBack, "boardBack"):SetAllPoints(boardBack)
+    boardBack:Hide()
+
+    local latch = Button(skin, "latch", 0, 0)
+    latch:ClearAllPoints()
+    latch:SetPoint("TOPLEFT", column, "TOPLEFT", -8, -160)
+    latch:SetFrameLevel(column:GetFrameLevel() + 8)
+    Tooltip(latch, "Service hatch (settings)")
+
+    local hatch = { open = false, t = HATCH_TIME }
+    local boardDoor = { open = false, t = HATCH_TIME }
+
+    -- f runs from 1 (shut) through 0 (edge on at the hinges) to -1 (the back fully open).
+    local function Fold(door, front, back, frontWidth, backWidth)
+        local p = door.t / HATCH_TIME
+        local f
+        if door.open then f = 1 - 2 * p else f = 2 * p - 1 end
+        front:SetWidth(math.max(1, frontWidth * f))
+        back:SetWidth(math.max(1, backWidth * -f))
+        return f, p >= 1
+    end
+
+    local function HatchStep()
+        local f, done = Fold(hatch, flap, hatchBack, COLUMN_WIDTH, COLUMN_WIDTH)
+        if f > 0 then flap:Show() else flap:Hide() end
+        if f <= 0 then hatchBack:Show() else hatchBack:Hide() end
+        if done and not hatch.open then
+            flap:Hide()
+            hatchBack:Hide()
+            interior:Hide()
+            column:Show()
+        end
+    end
+
+    local function BoardStep()
+        local f, done = Fold(boardDoor, board, boardBack, BOARD_WIDTH, BOARD_WIDTH)
+        if f > 0 then board:Show() else board:Hide() end
+        if f <= 0 then boardBack:Show() else boardBack:Hide() end
+        if done then
+            if boardDoor.open then boardParts:Hide() else boardParts:Show() end
+            if not boardDoor.open then bay:Hide() end
+        else
+            boardParts:Hide()
+        end
+    end
+
+    local function OpenBoard(open, instant)
+        if open == boardDoor.open then return end
+        if open and not hatch.open then return end
+        boardDoor.open = open
+        if not instant then Click() end
+        GameTooltip:Hide()
+        bay:Show()
+        if instant then boardDoor.t = HATCH_TIME else boardDoor.t = 0 end
+        BoardStep()
+    end
+
+    local function OpenHatch(open, instant)
+        if open == hatch.open then return end
+        hatch.open = open
+        if not open then OpenBoard(false, true) end
+        if not instant then Click() end
+        GameTooltip:Hide()
+        if open then
+            latch.texture:SetTexture(ART .. "bits")
+            Sprite(latch.texture, "latchOpen")
+        else
+            Sprite(latch.texture, "latch")
+        end
+        latch.texture:SetAllPoints(latch)
+        column:Hide()
+        interior:Show()
+        if instant then hatch.t = HATCH_TIME else hatch.t = 0 end
+        HatchStep()
+    end
+
+    latch:SetScript("OnClick", function() OpenHatch(not hatch.open) end)
+    hatchBack:SetScript("OnClick", function() OpenHatch(false) end)
+    boardBack:SetScript("OnClick", function() OpenBoard(false) end)
+
+    -- The rat: he runs while the TV plays, sits and cleans his whiskers while it is paused, and sleeps while you are
+    -- away. A click makes him sprint for a few seconds.
+    local function RatStep(elapsed)
+        local pose, speed
+        if UnitIsAFK and UnitIsAFK("player") then
+            pose, speed = "ratSleep", 0
+        elseif ratState.sprint > 0 then
+            ratState.sprint = ratState.sprint - elapsed
+            speed = 2.5
+        elseif ForeverTVDB.paused then
+            pose, speed = "ratIdle", 0
+        else
+            speed = 1
+        end
+        if speed > 0 then
+            ratState.phase = ratState.phase + elapsed * 8 * speed
+            ratState.phase = ratState.phase - 4 * math.floor(ratState.phase / 4)
+            pose = "rat" .. (math.floor(ratState.phase) + 1)
+            ratState.angle = ratState.angle - elapsed * 3 * speed
+            ratState.angle = ratState.angle - TURN * math.floor(ratState.angle / TURN)
+            if wheel.SetRotation then wheel:SetRotation(ratState.angle) end
+        end
+        if pose ~= ratState.pose then
+            ratState.pose = pose
+            Sprite(rat, pose)
+            rat:SetAllPoints(ratFrame)
+        end
+    end
+    ratFrame:SetScript("OnClick", function() ratState.sprint = 3 end)
+
+    local driver = CreateFrame("Frame", nil, interior)
+    driver:SetScript("OnUpdate", function(_, elapsed)
+        if hatch.t < HATCH_TIME then
+            hatch.t = math.min(HATCH_TIME, hatch.t + elapsed)
+            HatchStep()
+        end
+        if boardDoor.t < HATCH_TIME then
+            boardDoor.t = math.min(HATCH_TIME, boardDoor.t + elapsed)
+            BoardStep()
+        end
+        if bay:IsShown() then RatStep(elapsed) end
+    end)
+
+    -- The board: four DIP switches, a SIZE jumper and a RESET pad, each with its silkscreen label.
+    local function Label(parent, text, x, y)
+        local label = parent:CreateFontString(nil, "OVERLAY")
+        label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 6)
+        label:SetTextColor(0.92, 0.9, 0.78, 1)
+        label:SetPoint("TOP", parent, "TOPLEFT", x, -y)
+        label:SetText(text)
+        return label
+    end
+
+    local switches = {}
+    local function ShowSwitches()
+        for _, switch in ipairs(switches) do
+            local on = switch.get()
+            Sprite(switch.texture, on and "dipUp" or "dipDown")
+            switch.texture:SetAllPoints(switch)
+        end
+        if antenna then
+            if ForeverTVDB.noAntenna then antenna:Hide() else antenna:Show() end
+        end
+    end
+
+    local function Switch(text, x, tip, get, set)
+        local switch = Button(boardParts, "dipUp", x - 6, 32)
+        switch.get = get
+        switch:SetScript("OnClick", function()
+            Click()
+            set(not get())
+            ShowSwitches()
+        end)
+        Tooltip(switch, tip)
+        Label(boardParts, text, x, 58)
+        table.insert(switches, switch)
+    end
+
+    Switch("LOCK", 24, "LOCK: up keeps the TV where it is (no moving, no resizing)",
+        function() return ForeverTVDB.locked and true or false end,
+        function(on) ForeverTVDB.locked = on or nil end)
+    Switch("ANT", 42, "ANT: up shows the antenna",
+        function() return not ForeverTVDB.noAntenna end,
+        function(on) ForeverTVDB.noAntenna = (not on) or nil end)
+    Switch("TIPS", 60, "TIPS: up shows these tooltips",
+        function() return not ForeverTVDB.noTips end,
+        function(on) ForeverTVDB.noTips = (not on) or nil end)
+    Switch("CASE", 78, "CASE: down takes the casing off (/ftv tv puts it back)",
+        function() return true end,
+        function(on)
+            if not on then
+                ForeverTVDB.skin = nil
+                ApplySkin()
+            end
+        end)
+
+    -- The SIZE jumper: three pin pairs for the picture sizes; the cap sits on the one that matches.
+    local SIZES = { { "S", 480, 270 }, { "M", 640, 360 }, { "L", 960, 540 } }
+    local pins = Button(boardParts, "pins", 33, 97)
+    pins:EnableMouse(false)
+    Label(boardParts, "SIZE", 51, 92)
+    local jumper = Button(boardParts, "jumper", 0, 0)
+    jumper:EnableMouse(false)
+    local function ShowJumper()
+        local width, height = frame:GetWidth(), frame:GetHeight()
+        jumper:Hide()
+        for index, size in ipairs(SIZES) do
+            if width == size[2] + 2 * BAND and height == size[3] + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND then
+                jumper:ClearAllPoints()
+                jumper:SetPoint("TOPLEFT", boardParts, "TOPLEFT", 33 + (index - 1) * 12, -104)
+                jumper:Show()
+            end
+        end
+    end
+    for index, size in ipairs(SIZES) do
+        local pair = CreateFrame("Button", nil, boardParts)
+        pair:SetPoint("TOPLEFT", boardParts, "TOPLEFT", 33 + (index - 1) * 12, -101)
+        pair:SetSize(12, 20)
+        pair:SetScript("OnClick", function()
+            if Locked() then return end
+            Click()
+            frame:SetSize(size[2] + 2 * BAND, size[3] + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND)
+            SavePlace()
+            ShowJumper()
+        end)
+        Tooltip(pair, "SIZE " .. size[1] .. ": a " .. size[2] .. " x " .. size[3] .. " picture")
+        Label(boardParts, size[1], 39 + (index - 1) * 12, 126)
+    end
+
+    -- The RESET pad puts the TV back in the middle of the screen.
+    local pad = Button(boardParts, "pad", 40, 170)
+    pad:SetScript("OnMouseDown", function() Sprite(pad.texture, "padDown"); pad.texture:SetAllPoints(pad) end)
+    pad:SetScript("OnMouseUp", function() Sprite(pad.texture, "pad"); pad.texture:SetAllPoints(pad) end)
+    pad:SetScript("OnClick", function()
+        if Locked() then return end
+        Click()
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        SavePlace()
+    end)
+    Tooltip(pad, "RESET: back to the middle of the screen")
+    Label(boardParts, "RESET", 51, 194)
+
+    local ring = Button(boardParts, "ring", 0, 74)
+    ring:SetScript("OnClick", function() OpenBoard(true) end)
+    Tooltip(ring, "Pull to open the board")
+
+    interior:SetScript("OnShow", function()
+        ShowSwitches()
+        ShowJumper()
+    end)
+    local hideSkin = skin:GetScript("OnHide")
+    skin:SetScript("OnHide", function(self)
+        OpenHatch(false, true)
+        hideSkin(self)
+    end)
+    -- The saved settings exist only after the addon has loaded, so the antenna follows ANT when the casing shows.
+    local showSkin = skin:GetScript("OnShow")
+    skin:SetScript("OnShow", function(self)
+        if showSkin then showSkin(self) end
+        if antenna then
+            if ForeverTVDB.noAntenna then antenna:Hide() else antenna:Show() end
+        end
+    end)
+
+    skin.OpenHatch = OpenHatch
+    skin.OpenBoard = OpenBoard
+    skin.ShowJumper = ShowJumper
+
     frame:SetScript("OnSizeChanged", Layout)
     Layout()
     return skin
@@ -460,7 +841,7 @@ end
 
 local tvSkin = CreateTVSkin()
 
-local function ApplySkin()
+ApplySkin = function()
     StopMoving()
     StopSizing()
     if ForeverTVDB.skin == "tv" then

@@ -7,6 +7,10 @@
   riveted TUNE knob, power lever, speaker, amber bulb and rabbit-ear antenna (`/ftv tv`).
 - The model plate on the casing shows the TV's own serial number and maker in its tooltip.
 - With the TV on and no picture yet, the screen says NO SIGNAL in green phosphor.
+- A latch on the control column opens a service hatch with the TV's settings: LOCK, antenna, tooltips and casing
+  switches, a SIZE jumper (S, M, L picture) and a RESET pad.
+- Behind the settings board lives the rat that powers the TV. He runs while it plays; click him to make him sprint.
+- The casing is repainted to match the new brass resize crank.
 
 ### Changes
 - The addon, the tray app, its windows and notifications and the browser extension are called Gazzik's TV.

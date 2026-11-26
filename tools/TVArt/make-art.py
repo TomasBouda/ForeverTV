@@ -1,7 +1,7 @@
 """Build the Gazzik's TV casing textures (ADR 0011): uncompressed BGRA TGA atlases and an offline preview.
 
 Run from any directory: py tools/TVArt/make-art.py (Python 3 + Pillow + NumPy).
-The approved painting tv-gazzik-raw.jpg is never modified. It was generated on flat magenta (#FF00FF); the build
+The approved painting tv-gazzik-raw.png is never modified. It was generated on flat magenta (#FF00FF); the build
 keys the magenta out, removes the magenta spill from the edges, crops the painted pieces and scales them by 0.4.
 Cutting, keying, scaling and turning the painted knob are the only processing; no detail is drawn by code.
 """
@@ -9,7 +9,7 @@ import struct
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 HERE = Path(__file__).resolve().parent
 ART = HERE.parent.parent / "addon" / "ForeverTV" / "art"
@@ -46,7 +46,7 @@ PIECES = {
     "column_tile": (1005, 505, 1290, 515),
     "column_bottom": (1005, 515, 1290, 735),
 }
-KNOB_CENTRE, KNOB_RADIUS, KNOB_CELL = (1147.5, 320), 54, 160
+KNOB_CENTRE, KNOB_RADIUS, KNOB_CELL = (1147.5, 312), 50, 160
 
 # Where each scaled piece goes in its atlas (left, top).
 RAILS = {
@@ -115,7 +115,7 @@ def scaled(image, box, axis=None):
 
 
 def build():
-    master = Image.open(HERE / "tv-gazzik-raw.jpg").convert("RGB")
+    master = Image.open(HERE / "tv-gazzik-raw.png").convert("RGB")
     assert master.size == (1376, 768), "The crop contract needs the approved 1376 x 768 painting"
     keyed = key_magenta(master)
     # Only the dome may reach down into the top band from the antenna sprite; the rest of those rows is rail.
@@ -154,7 +154,7 @@ def build():
         state = knob.rotate(angle, resample=Image.Resampling.BICUBIC, center=(half, half))
         state.putalpha(Image.composite(state.getchannel("A"), Image.new("L", state.size, 0), mask))
         switches.alpha_composite(state.convert("RGBa").resize((64, 64), LANCZOS).convert("RGBA"), (index * 64, 0))
-    crank_master = HERE / "crank-gazzik-raw.jpg"
+    crank_master = HERE / "crank-gazzik-raw.png"
     if crank_master.exists():
         crank = key_magenta(Image.open(crank_master).convert("RGB"))
         crank = crank.crop(crank.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox())
@@ -169,9 +169,109 @@ def build():
         write_tga(image, ART / f"{name}.tga")
     for old in ("antenna", "badge", "controls"):
         (ART / f"{old}.tga").unlink(missing_ok=True)
+    if (HERE / "hatch" / "parts.png").exists():
+        build_hatch()
     preview(pieces, switches)
     for name, box in PIECES.items():
         print(f"{name:14} {box} -> {pieces[name].size}")
+
+
+# The service hatch (ADR 0012): paintings in hatch/, cut into hatch.tga (512 x 256) and bits.tga (256 x 256).
+# Boxes are (left, top, right, bottom) in the atlas and must match ATLAS in ForeverTV.lua.
+HATCH = {"board": (0, 0, 102, 222), "bay": (104, 0, 206, 222), "hatchBackTop": (208, 0, 322, 74),
+         "hatchBackBottom": (208, 76, 322, 150), "hatchBackTile": (208, 156, 322, 160), "boardBack": (324, 0, 426, 222)}
+BITS = {"wheel": (0, 0, 88, 88),
+        "rat1": (90, 0, 146, 56), "rat2": (146, 0, 202, 56), "rat3": (200, 0, 256, 56),
+        "rat4": (90, 58, 146, 114), "ratIdle": (146, 58, 202, 114), "ratSleep": (200, 58, 256, 114),
+        "dipUp": (0, 120, 12, 144), "dipDown": (14, 120, 26, 144), "pins": (28, 120, 64, 148),
+        "jumper": (66, 120, 78, 134), "pad": (80, 120, 102, 142), "padDown": (104, 120, 126, 142),
+        "ring": (128, 120, 148, 140), "latch": (150, 120, 168, 148), "latchOpen": (170, 120, 188, 148)}
+# parts.png: a 4 x 3 grid, row by row; None is the empty cell.
+PARTS = ["dipUp", "dipDown", "pins", "jumper", "pad", "padDown", "ring", "latch", "latchOpen", None, None, None]
+
+
+def key_green(rgb):
+    """Alpha from the distance to #00FF00 (the rat is painted on green because of his pink tail and ears)."""
+    a = np.asarray(rgb, dtype=np.float64)
+    distance = np.sqrt(a[..., 0] ** 2 + (255 - a[..., 1]) ** 2 + a[..., 2] ** 2)
+    alpha = np.clip((distance - 70) / 90, 0, 1)
+    alpha[alpha < 0.04] = 0
+    alpha[alpha > 0.98] = 1
+    safe = np.maximum(alpha, 1e-3)[..., None]
+    colour = np.clip((a - (1 - alpha[..., None]) * np.array([0.0, 255.0, 0.0])) / safe, 0, 255)
+    r, g, b = colour[..., 0], colour[..., 1], colour[..., 2]
+    colour[..., 1] = np.minimum(g, np.maximum(r, b) + np.where(alpha < 1, 0, 25))
+    return Image.fromarray(np.dstack([colour, alpha * 255]).round().astype(np.uint8), "RGBA")
+
+
+def opaque_bbox(image):
+    return image.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
+
+
+def fit(image, size, stretch=False, bottom=False):
+    """Scale premultiplied into size: stretched to it, or contained and centred (or standing on its bottom)."""
+    w, h = size
+    if stretch:
+        return image.convert("RGBa").resize(size, LANCZOS).convert("RGBA")
+    k = min(w / image.width, h / image.height)
+    scaled_image = image.convert("RGBa").resize((max(1, round(image.width * k)), max(1, round(image.height * k))),
+                                                LANCZOS).convert("RGBA")
+    out = Image.new("RGBA", size)
+    y = h - scaled_image.height if bottom else (h - scaled_image.height) // 2
+    out.alpha_composite(scaled_image, ((w - scaled_image.width) // 2, y))
+    return out
+
+
+def build_hatch():
+    src = HERE / "hatch"
+    sprites = {}
+    board = key_magenta(Image.open(src / "board.png").convert("RGB"))
+    # Painted with its hinges on the left; the game hinges it on the right, so that its open back never covers the frame.
+    sprites["board"] = ImageOps.mirror(board.crop(opaque_bbox(board)))
+    back = key_magenta(Image.open(src / "board-back.png").convert("RGB"))
+    sprites["boardBack"] = back.crop(opaque_bbox(back))
+    # The inside of the column door: a top and a bottom piece, and a band from the plain middle that the game stretches.
+    inner = key_magenta(Image.open(src / "hatch-back.png").convert("RGB"))
+    inner = inner.crop(opaque_bbox(inner))
+    inner = inner.convert("RGBa").resize((114, round(inner.height * 114 / inner.width)), LANCZOS).convert("RGBA")
+    middle = round(inner.height * 0.4)  # plain plate between the hinge knuckles
+    sprites["hatchBackTop"] = inner.crop((0, 0, 114, 74))
+    sprites["hatchBackBottom"] = inner.crop((0, inner.height - 74, 114, inner.height))
+    sprites["hatchBackTile"] = inner.crop((0, middle - 2, 114, middle + 2))
+    bay = key_magenta(Image.open(src / "bay.png").convert("RGB"))
+    sprites["bay"] = bay.crop(opaque_bbox(bay))
+    wheel = key_magenta(Image.open(src / "wheel.png").convert("RGB"))
+    sprites["wheel"] = wheel.crop(opaque_bbox(wheel))
+    # The rat: six cells cropped to their common box, so that the frames line up.
+    rat = key_green(Image.open(src / "rat.png").convert("RGB"))
+    cw, ch = rat.width // 3, rat.height // 2
+    cells = [rat.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)) for r in range(2) for c in range(3)]
+    boxes = [opaque_bbox(cell) for cell in cells]
+    common = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    for name, cell in zip(("rat1", "rat2", "rat3", "rat4", "ratIdle", "ratSleep"), cells):
+        sprites[name] = cell.crop(common)
+    parts = key_magenta(Image.open(src / "parts.png").convert("RGB"))
+    pw, ph = parts.width // 4, parts.height // 3
+    for index, name in enumerate(PARTS):
+        if name is None:
+            continue
+        cell = parts.crop(((index % 4) * pw, (index // 4) * ph, (index % 4 + 1) * pw, (index // 4 + 1) * ph))
+        sprites[name] = cell.crop(opaque_bbox(cell))
+
+    hatch = Image.new("RGBA", (512, 256))
+    bits = Image.new("RGBA", (256, 256))
+    stretched = {"board", "bay", "boardBack", "hatchBackTop", "hatchBackBottom", "hatchBackTile"}
+    for atlas, boxes_ in ((hatch, HATCH), (bits, BITS)):
+        for name, (l, t, r, b) in boxes_.items():
+            piece = fit(sprites[name], (r - l, b - t), stretch=name in stretched, bottom=name.startswith("rat"))
+            atlas.alpha_composite(piece, (l, t))
+    # The plain band is stretched in the game; repeat it above and below so that filtering pulls in no transparency.
+    band = hatch.crop((208, 156, 322, 160))
+    for y in range(152, 168, 4):
+        hatch.paste(band, (208, y))
+    for name, image in (("hatch", hatch), ("bits", bits)):
+        image.save(HERE / f"{name}-gazzik.png")
+        write_tga(image, ART / f"{name}.tga")
 
 
 def preview(pieces, switches, width=652, height=420):

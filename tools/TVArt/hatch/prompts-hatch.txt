@@ -1,0 +1,82 @@
+## board.png
+Use case: stylized-concept
+Asset type: game UI sprite, isolated settings circuit board
+Input images: Image 1 (tv-reference.png) and Image 2 (style-reference.png) are style references for painterly finish, brass/copper materials, lighting, outlines, and game-icon rendering only.
+Primary request: Create the settings circuit board behind the right-side control hatch of Gazzik''s goblin television. Portrait 1024x1536, straight orthographic front view. Flat pure #FF00FF magenta background. A centered tall olive-green goblin PCB in a riveted brass frame, occupying about 700x1520 px, aspect 0.46. Copper traces, a few capacitors and resistors, one scorch mark, one strip of beige cloth tape; two small brass hinge knuckles on the board''s LEFT edge. Keep these areas plain flat board with only surrounding traces: an upper-third horizontal row about 70% board width x 12% height for four DIP switches; middle area about 60% width x 8% height for a pin header; near-bottom centered round brass solder-pad area about 25% board width.
+Style/medium: rich painterly hand-painted game-icon art, saturated warm golden brass highlights, reddish-orange scratched and dented copper, slight verdigris in seams, silver solder beads, large glossy domed brass rivets, thick dark outlines, strong value contrast.
+Lighting/mood: warm light from upper left.
+Constraints: original design; no text, letters, numbers, logos, characters, people, hands. No magenta, pink, or purple on the board itself; magenta only as the flat background. Keep front view and component zones unobstructed.
+Avoid: photorealism, cute/cartoon style, extra equipment covering the reserved zones.
+
+## bay.png
+Use case: stylized-concept
+Asset type: full-canvas game environment sprite
+Input images: Image 1 (tv-reference.png) and Image 2 (style-reference.png) are references for painterly materials, lighting, outlines, and finish only.
+Primary request: Portrait 1024x1536 opaque image, filled edge to edge: cramped cavity behind a circuit board, straight orthographic front view. A riveted box of dark scratched brass and copper, walls receding slightly, darker back wall, warm light from upper left. Upper half: round dark recess for a separate wheel, centered at (512,560), about 900 px across, with brass axle hub in the middle and a small dynamo with copper windings beside the hub, wired to the wall. Lower part: gnawed cheese rind, scattered seeds and wood shavings on the floor, small dented water bottle clipped to the right wall, tiny cot made from a sardine tin.
+Style/medium: rich painterly hand-painted game-icon art, saturated golden brass highlights, reddish-orange scratched and dented copper, slight verdigris, silver solder beads, large glossy brass rivets, thick dark outlines, strong value contrast.
+Constraints: no rat, no wheel, no text, letters, numbers, logos, people, goblins, or hands. Leave central circular recess empty except its axle hub. Fill every canvas edge with the cavity.
+Avoid: photorealism, cute/cartoon style.
+
+## wheel.png
+Use case: stylized-concept
+Asset type: isolated rotating game sprite
+Input images: Image 1 (tv-reference.png) and Image 2 (style-reference.png) are references for style and material only.
+Primary request: Square 1024x1024 game sprite with flat pure #FF00FF background. A brass rodent exercise wheel seen perfectly straight from the front, flat circle filling about 95% of canvas, centered exactly for rotation around its middle. A ring of rungs around the rim, six thin spokes to a central hub. Put a small patch of beige cloth tape on one spoke so rotation is visible. Between spokes is flat magenta.
+Style/medium: painterly hand-painted game icon matching reference, golden brass with bright highlights, scratched reddish copper, slight verdigris in seams, silver solder beads, domed rivets, thick dark outlines.
+Lighting/mood: warm golden upper-left light, strong value contrast.
+Constraints: no rodent, no cage, no text or lettering, no logos, no characters. Exact centered circle, front view. Background must be flat pure #FF00FF; magenta only in empty cutout areas.
+Avoid: photorealism, cute/cartoon style.
+Output format constraint: deliver exactly 1024 by 1024 pixels, square PNG, no padding or alternate dimensions.
+
+## rat.png
+Use case: stylized-concept
+Asset type: 6-frame game sprite sheet
+Input images: Image 1 (tv-reference.png) and Image 2 (style-reference.png) are references for painterly game style, material rendering, lighting, and outlines only.
+Primary request: Landscape 1536x1024 sprite sheet on flat pure #00FF00 green background, strict 3 columns x 2 rows of equal 512x512 cells. Exactly one scruffy lean charcoal-grey sewer rat in every cell, consistent scale and centered in the same position in all six cells, feet aligned near 88% cell height. The real rat has a white chest blaze, one notched ear, long scaly grey-pink tail, beady black eyes, tiny brass goggles pushed up on its head. No green on the rat.
+Cell actions: cells 1-4 (first row left to right, then second row left) are four sequential running-to-the-right side-profile frames of the same rat; keep torso in place and change only leg positions, slight bounce, ears, and tail. Cell 5: rat sitting on haunches cleaning whiskers with front paws. Cell 6: rat curled asleep with tail wrapped around it.
+Style/medium: painterly hand-painted game art, detailed real rat anatomy and fur, thick dark outlines and warm upper-left highlights consistent with references, but not cute or cartoonish.
+Constraints: strict grid, cell boundaries invisible except green backdrop, each rat centered and never touching or crossing cell borders. No extra rats, text, letters, numbers, logos, people, goblins, or hands.
+Avoid: mascot, cute/cartoon, photorealism.
+
+## parts.png
+Use case: stylized-concept
+Asset type: game UI sprite atlas
+Input images: Image 1 (tv-reference.png) and Image 2 (style-reference.png) are references for painterly finish, brass/copper materials, lighting, outlines, and game-icon rendering only.
+Primary request: Landscape 1536x1024 sprite sheet, flat pure #FF00FF magenta background, strict 4 columns x 3 rows of equal 384x341 cells. Center each separate sprite in its cell with wide clear spacing; nothing touches cell borders. Row by row:
+Row 1: (1) small dark rectangular DIP slide switch body with brass slider UP; (2) same switch with slider DOWN; (3) brass three-pair pin header, six short pins arranged 3x2, top view; (4) small black plastic jumper cap with brass top, sized to cover one pin pair.
+Row 2: (1) raised round brass solder pad button; (2) same pad pressed in, darker and sunk; (3) small brass pull ring on a riveted tab; (4) small brass hatch latch, hook on riveted plate, closed.
+Row 3: (1) same latch with hook lifted/open; (2) back of hatch: tall narrow strip aspect 1:8, as tall as cell allows, plain riveted copper with brass edges and two hinge knuckles on LEFT edge, slight foreshortening; (3) back of circuit board: tall narrow strip aspect 1:6, brownish-olive board underside with solder joints and clipped wire legs, two hinge knuckles on RIGHT edge, slight foreshortening; (4) empty cell with only flat magenta.
+Style/medium: rich painterly hand-painted game-icon look, saturated warm golden brass highlights, reddish-orange scratched and dented copper, slight verdigris, silver solder beads, large glossy domed rivets, thick dark outlines, warm upper-left light, strong value contrast.
+Constraints: original design. No text, letters, numbers, logos, characters, people, goblins, or hands. Ensure grid positions are clean and no sprite drifts between cells.
+Avoid: photorealism, cute/cartoon style.
+
+## bay.png (narrow)
+Edit the provided reference image into a portrait 1024 x 1536 PNG game-art background. Preserve the same exact cavity, objects, materials, painterly hand-painted style, warm upper-left light, rich golden brass, scratched reddish copper, verdigris seams, silver solder beads, domed rivets, and thick dark outlines. The game displays this in a narrow slot, so compose the cavity for aspect ratio 0.46 (width:height), not a squeezed or oval look. Background must be flat pure #FF00FF, with magenta only in the left and right side margins. A centered tall rectangular cavity fills about 700 x 1520 px. The dark circular wheel recess must remain a true circle about 620 px across, centered horizontally, with its center about 470 px from the top. Keep its brass ring, central brass axle hub, small dynamo with copper windings tucked just below-right of the hub, with wires running up to the wall. Below the recess include the sardine-tin cot with cloth, gnawed cheese, seeds and wood shavings on the floor; a dented water bottle clipped to the right wall above the floor; and the small caged lamp in a top corner. Maintain recognizable arrangement from reference, naturally reorganized to fit the tall narrow cavity. The cavity is enclosed by copper and brass walls/floor and fills the tall central rectangle. No rat, no wheel, no text, no lettering, no numbers, no logos, no people, no magenta or pink anywhere inside the cavity. Avoid photorealism and cute/cartoon style. Output exactly 1024 x 1536.
+
+## hatch-back.png
+Use case: stylized-concept
+Asset type: 2D game asset, portrait 1024 x 1536
+Primary request: Create the inner side of the vertical control-column door from the provided Gazzik TV reference. It swings open 180 degrees to the right, so show the door’s inner side straight-on, with no perspective. The door should fill a centered tall rectangle about 700 x 1520 px; leave flat, pure #FF00FF magenta only to its left and right.
+Input images: Image 1 (tv-reference.png): subject and material reference for Gazzik's TV; Image 2 (style-reference.png): painterly style reference.
+Scene/backdrop: flat, perfectly uniform pure magenta #FF00FF outside the door silhouette, no shadows on magenta.
+Subject: a full-width inner door panel, dark worn copper plate with a warm brass rim, several structural braces, soldered wire clips, round backs of knob and bulb sockets near the top, a round perforated speaker cup backing near the bottom, and exactly three brass hinge knuckles along the LEFT edge.
+Style/medium: same painterly handcrafted game-art style as the references, warm brass, reddish copper, dark outlines, domed rivets, aged and slightly worn.
+Composition/framing: portrait 1024 x 1536, front orthographic view, no perspective; centered vertical rectangle approximately 700 x 1520 px; preserve full door width; magenta is visible only in side margins. The MIDDLE 40% of the door’s height must be plain and vertically uniform: only uninterrupted copper plate and its two side rims, with absolutely no braces, wires, sockets, rivets, or other details in that band. Keep details toward the upper and lower portions.
+Lighting/mood: soft directional light from upper left, readable highlights and shadows.
+Color palette: warm brass, reddish dark copper, subdued aged metal; pure #FF00FF background.
+Materials/textures: brushed and worn copper, brass edging, rounded domed rivets, soldered clips, perforated metal speaker cup.
+Constraints: straight front view; inner side of the door; door full width; exactly three hinge knuckles on LEFT edge; middle 40% height uniform and empty except plate and side rims. No text, letters, numbers, logos, people, extra objects, perspective, gradients or shadows in the magenta background.
+
+## board-back.png
+Use case: stylized-concept
+Asset type: 2D game asset, portrait 1024 x 1536
+Primary request: Create the underside/back of the circuit-board door from the provided board reference. The door swings open 180 degrees to the right, so show its underside straight-on, with no perspective. It should fill a centered tall rectangle about 700 x 1520 px; leave flat, pure #FF00FF magenta only to its left and right.
+Input images: Image 1 (board.png): circuit-board door design and framing reference; Image 2 (tv-reference.png): Gazzik game-art materials and painterly style reference; Image 3 (style-reference.png): painterly style reference.
+Scene/backdrop: flat, perfectly uniform pure magenta #FF00FF outside the door silhouette, no shadows on magenta.
+Subject: full-width underside of a tall circuit board door, brownish-olive board surface held in the same riveted brass frame as the reference board, with rows of silver solder joints, clipped wire legs, a few jumper wires, one small handwritten-looking non-letter scribble mark, and exactly two brass hinge knuckles along the LEFT edge.
+Style/medium: same painterly handcrafted game-art style as the references, warm brass, reddish copper accents, dark outlines, domed rivets, aged and slightly worn.
+Composition/framing: portrait 1024 x 1536, straight front orthographic view, no perspective; centered vertical rectangle approximately 700 x 1520 px; preserve full door width; magenta visible only in side margins.
+Lighting/mood: soft directional light from upper left, readable highlights and shadows.
+Color palette: brownish olive circuit-board underside, silver solder, warm brass frame, subdued copper accents; pure #FF00FF background.
+Materials/textures: matte aged circuit-board surface, metallic silver solder joints, clipped wire legs and a few thin jumper wires, brass edging and rounded domed rivets.
+Constraints: straight front view; underside of circuit board; full-width panel; same riveted brass frame as board.png; exactly two hinge knuckles on LEFT edge; one non-letter scribble only. No text, readable letters, numbers, logos, people, extra objects, perspective, gradients or shadows in magenta background.

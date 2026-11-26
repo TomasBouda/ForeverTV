@@ -50,7 +50,8 @@ public class AddonSourceTests
         var script = RunAddon();
         var expected = new Dictionary<string, (int Width, int Height)>
         {
-            ["rails"] = (512, 256), ["column"] = (128, 256), ["switches"] = (128, 128)
+            ["rails"] = (512, 256), ["column"] = (128, 256), ["switches"] = (128, 128),
+            ["hatch"] = (512, 256), ["bits"] = (256, 256)
         };
         var referenced = new HashSet<string>();
         const string prefix = @"Interface\AddOns\ForeverTV\art\";
@@ -123,7 +124,7 @@ public class AddonSourceTests
             local play, grip, state
             for _, object in ipairs(Objects) do
                 if object.template == "UIPanelButtonTemplate" then play = object end
-                if object.scripts.OnMouseDown then grip = object end
+                if object.scripts.OnMouseDown and not grip then grip = object end
                 if object.kind == "Texture" and object.parent.width == 6 and object.parent.height == 6 then
                     state = object
                 end
@@ -144,7 +145,7 @@ public class AddonSourceTests
             assert(ForeverTVFrame:IsShown() and ForeverTVDB.shown)
             local rail
             for _, object in ipairs(Objects) do
-                if object.parent == ForeverTVSkin and object.mouse then
+                if object.parent == ForeverTVSkin and object.mouse and object.scripts.OnDragStart then
                     rail = object
                     assert(object.drag == "LeftButton")
                     object.scripts.OnDragStart(object)
@@ -352,6 +353,105 @@ public class AddonSourceTests
             badge.scripts.OnLeave(badge)
             badge.scripts.OnEnter(badge)
             assert(ForeverTVDB.serial == serial)
+            """);
+    }
+    [Fact]
+    public void Service_hatch_opens_the_settings_board_and_the_rat_behind_it()
+    {
+        var script = RunAddon("{ skin = 'tv', shown = true }");
+        script.DoString("""
+            local function Find(predicate)
+                for _, object in ipairs(Objects) do if predicate(object) then return object end end
+            end
+            local function Run(seconds)
+                local driver = Find(function(o) return o.scripts.OnUpdate ~= nil end)
+                local t = 0
+                while t < seconds do driver.scripts.OnUpdate(driver, 0.05); t = t + 0.05 end
+            end
+            local function Label(text)
+                return Find(function(o) return o.kind == "FontString" and o.text == text end)
+            end
+            local latch = Find(function(o) return o.scripts.OnEnter and o.texture and false end)
+            for _, object in ipairs(Objects) do
+                if object.kind == "Button" and object.texture and object.texture.texCoords then
+                    local tip = object.scripts.OnEnter
+                    if tip then
+                        tip(object)
+                        if GameTooltip.text == "Service hatch (settings)" then latch = object end
+                    end
+                end
+            end
+            assert(latch, "latch")
+            local frame = Bounds(ForeverTVFrame)
+            local column = ForeverTVTune.parent
+            assert(column:IsShown())
+            latch.scripts.OnClick(latch)
+            Run(0.5)
+            assert(not column:IsShown(), "column front swung away")
+            local board = Label("LOCK").parent
+            assert(board:IsShown() and Label("RESET") and Label("SIZE"))
+            assert(not ForeverTVRatBay:IsShown(), "the rat waits behind the shut board")
+            -- Nothing of the hatch enters the frame.
+            for _, object in ipairs(Objects) do
+                if object.kind == "Texture" and IsDescendant(object, ForeverTVSkin) and object.texture then
+                    local art = Bounds(object)
+                    assert(art.left >= frame.left + frame.width or art.top + art.height <= frame.top
+                        or art.top >= frame.top + frame.height or art.left + art.width <= frame.left)
+                end
+            end
+            -- The switches change the settings.
+            local switches = {}
+            for _, object in ipairs(Objects) do
+                if object.parent == board and object.kind == "Button" and object.get then table.insert(switches, object) end
+            end
+            assert(switches[4], "four switches")
+            switches[1].scripts.OnClick(switches[1])
+            assert(ForeverTVDB.locked)
+            ForeverTVFrame.scripts.OnDragStart(ForeverTVFrame)
+            assert(ForeverTVFrame.movement == nil, "locked")
+            switches[1].scripts.OnClick(switches[1])
+            assert(not ForeverTVDB.locked)
+            switches[2].scripts.OnClick(switches[2])
+            assert(ForeverTVDB.noAntenna)
+            switches[3].scripts.OnClick(switches[3])
+            assert(ForeverTVDB.noTips)
+            ForeverTVTune.scripts.OnEnter(ForeverTVTune)
+            assert(GameTooltip.text ~= "Play/Pause" or not GameTooltip:IsShown())
+            switches[3].scripts.OnClick(switches[3])
+            -- The SIZE jumper sets a picture size.
+            local large
+            for _, object in ipairs(Objects) do
+                if object.parent == board and object.kind == "Button" and object.width == 12 and object.height == 20 then
+                    large = object
+                end
+            end
+            large.scripts.OnClick(large)
+            assert(ForeverTVDB.width == 972 and ForeverTVDB.height == 600)
+            -- The pull ring opens the board; behind it the rat runs while the TV plays.
+            local ring = Find(function(o) return o.parent == board and o.width == 20 and o.height == 20 end)
+            ring.scripts.OnClick(ring)
+            Run(0.5)
+            assert(ForeverTVRatBay:IsShown() and not board:IsShown())
+            local rat = Find(function(o) return o.parent == ForeverTVRat and o.kind == "Texture" end)
+            local wheel = Find(function(o) return o.parent == ForeverTVRatBay and o.kind == "Texture" and o.rotation end)
+            assert(wheel and rat.texCoords[2] - rat.texCoords[1] > 0)
+            SlashCmdList.FOREVERTV("pause")
+            Run(0.2)
+            local function Pose() return table.concat(rat.texCoords, ",") end
+            local idle = Pose()
+            SlashCmdList.FOREVERTV("play")
+            Run(0.2)
+            assert(Pose() ~= idle, "running")
+            -- The latch shuts everything; the CASE switch takes the casing off.
+            latch.scripts.OnClick(latch)
+            Run(0.5)
+            assert(column:IsShown() and not ForeverTVRatBay:IsShown())
+            latch.scripts.OnClick(latch)
+            Run(0.5)
+            switches[4].scripts.OnClick(switches[4])
+            assert(ForeverTVDB.skin == nil and not ForeverTVSkin:IsShown())
+            SlashCmdList.FOREVERTV("tv")
+            assert(column:IsShown())
             """);
     }
 }

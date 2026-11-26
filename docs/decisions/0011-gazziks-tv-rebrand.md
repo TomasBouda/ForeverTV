@@ -24,7 +24,7 @@ single-instance name, `/health` `name`, the GitHub repository, the version tag p
 
 **Casing.** A new painting replaces BILGEBOX. Gemini (Antigravity `image-generator`) painted it on flat magenta,
 because Codex `image_gen` answered 403 Forbidden on 2026-11-25; Tomáš chose variant C (riveted ring) from three.
-The prompts are in `tools/TVArt/prompts-gazzik.txt`, the approved painting is `tools/TVArt/tv-gazzik-raw.jpg`.
+The prompts are in `tools/TVArt/prompts-gazzik.txt`, the approved painting is `tools/TVArt/raw/tv-gazzik-v1-gemini.jpg` (replaced by the repaint of 0012).
 `tools/TVArt/make-art.py` keys out the magenta, removes the purple spill, cuts the pieces and scales them by 0.4;
 it draws no detail.
 
@@ -37,8 +37,7 @@ it draws no detail.
 - The column carries the painted bulb, TUNE knob, power lever and speaker. The knob's paused state is the same
   painted knob turned a quarter clockwise by the build, inside a circular mask, so the riveted ring stays put. The
   power button lies over the painted lever and has no texture of its own. The resize crank is a separate painted
-  sprite at the column's bottom-right corner (`crank-gazzik-raw.jpg`); until that painting exists (Gemini had no
-  image capacity on 2026-11-25) the crank is an invisible grip over the speaker corner. Tooltips and behaviour of TUNE, power and crank are unchanged (0005).
+  sprite at the column's bottom-right corner (`crank-gazzik-raw.png`, painted by Codex on 2026-11-26). Tooltips and behaviour of TUNE, power and crank are unchanged (0005).
 - The model plate shows "Gazzik's TV". A device carries no other text, so the maker text and a serial number go
   into the plate's tooltip, with the line's running joke: the TV is free and Gazzik hates that.
 - With the TV on and no picture yet, the screen shows "NO SIGNAL" in dim phosphor green (55 % alpha), far from
@@ -67,3 +66,6 @@ ForeverTV is public; the TV needs only the serial number. ForeverTV makes its ow
 - The extension's store listing name changes with the manifest; the Chrome Web Store text has to follow.
 - Not verified by tests: how the casing looks in the real client at other UI scales; the AddonStudio screenshot and
   a check in game cover that.
+
+**Update 2026-11-26:** Codex `image_gen` works again. It painted the crank and repainted the casing to match it;
+the repaint and the service hatch are recorded in [0012](0012-service-hatch-and-rat.md).
