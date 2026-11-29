@@ -39,6 +39,7 @@ internal sealed class OverlayForm : Form
     private WebView2? _view;
     private Task? _starting;
     private bool _pageReady;
+    private int? _volume;
     private VideoRequest? _current;
     private int _sweep;
     private bool _topmost;
@@ -129,11 +130,19 @@ internal sealed class OverlayForm : Form
         if (_pageReady && _view?.CoreWebView2 is { } core) _ = core.ExecuteScriptAsync(muted ? "command('mute')" : "command('unMute')");
     }
 
+    /// <summary>The YouTube player volume, 0 to 100. Kept across videos; the page applies it whenever it sends play or pause.</summary>
+    public void SetVolume(int volume)
+    {
+        _volume = Math.Clamp(volume, 0, 100);
+        if (_pageReady && _view?.CoreWebView2 is { } core) _ = core.ExecuteScriptAsync($"setVolume({_volume})");
+    }
+
     private void LoadCurrent()
     {
         if (!_pageReady || _current is null || _view?.CoreWebView2 is not { } core) return;
         var url = _current.EmbedUrl(Origin, _muted);
         Status?.Invoke($"Loading video {_current.VideoId} at {_current.StartSeconds} s");
+        if (_volume is { } volume) _ = core.ExecuteScriptAsync($"setVolume({volume})");
         _ = core.ExecuteScriptAsync($"loadVideo({JsonSerializer.Serialize(url)}, {(_playing ? "true" : "false")})");
     }
 
@@ -272,7 +281,7 @@ internal sealed class OverlayForm : Form
         }
     }
 
-    // The app calls loadVideo, setPlaying and command. The player ignores commands until it is ready, so the wanted
+    // The app calls loadVideo, setPlaying, setVolume and command. The player ignores commands until it is ready, so the wanted
     // state is sent again for a few seconds after the iframe loads and after every change.
     private const string PlayerPage = """
         <!DOCTYPE html>
@@ -281,15 +290,19 @@ internal sealed class OverlayForm : Form
         </head><body>
         <iframe id="player" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
         <script>
-        let wanted = true, lastState = null, lastTitle = null;
+        let wanted = true, wantedVolume = null, lastState = null, lastTitle = null;
         const player = document.getElementById('player');
         const report = (kind, value) => window.chrome.webview.postMessage(JSON.stringify({ kind, value }));
-        function command(func) {
-          if (player.src && player.contentWindow) player.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*');
+        function command(func, args) {
+          if (player.src && player.contentWindow) player.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*');
         }
-        function send() { command(wanted ? 'playVideo' : 'pauseVideo'); }
+        function send() {
+          command(wanted ? 'playVideo' : 'pauseVideo');
+          if (wantedVolume !== null) command('setVolume', [wantedVolume]);
+        }
         function sendForAWhile() { [0, 500, 1500, 3000].forEach(delay => setTimeout(send, delay)); }
         function setPlaying(playing) { wanted = playing; sendForAWhile(); }
+        function setVolume(volume) { wantedVolume = volume; sendForAWhile(); }
         function loadVideo(url, playing) { wanted = playing; lastState = null; lastTitle = null; player.src = url; }
         // Report state, title and errors to the app, so the log shows whether commands arrived.
         const names = { '-1': 'unstarted', '0': 'ended', '1': 'playing', '2': 'paused', '3': 'buffering', '5': 'cued' };

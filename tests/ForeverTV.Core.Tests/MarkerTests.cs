@@ -73,6 +73,41 @@ public class MarkerTests
         Assert.False(local.Playing);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(10)]
+    public void Volume_cell_is_read_and_makes_no_extra_marker(int step)
+    {
+        var screen = new FakeScreen(1280, 720);
+        screen.PaintFrame(Video);
+        screen.PaintPlayState(Video, true);
+        screen.PaintVolume(Video, step);
+        var hits = FindAll(screen);
+
+        Assert.Equal(4, hits.Count);
+        var whole = screen.Capture(0, 0, screen.Width, screen.Height)!;
+        Assert.Equal(step, MarkerDetector.ReadVolume(whole, hits.Single(h => h.Corner == Corner.TopLeft)));
+    }
+
+    [Fact]
+    public void Tracker_reports_the_volume_in_local_scans_and_unknown_without_the_cell()
+    {
+        var screen = new FakeScreen(1280, 720);
+        screen.PaintFrame(Video);
+        screen.PaintPlayState(Video, true);
+        long now = 0;
+        var tracker = new MarkerTracker(screen, () => now);
+
+        Assert.Null(tracker.Tick(screen.Width, screen.Height).Volume);
+        screen.PaintVolume(Video, 7);
+        now += 33;
+        var local = tracker.Tick(screen.Width, screen.Height);
+
+        Assert.Equal(ScanKind.Local, local.Scan);
+        Assert.Equal(7, local.Volume);
+    }
+
     [Fact]
     public void A_frame_without_a_play_state_cell_reports_unknown()
     {

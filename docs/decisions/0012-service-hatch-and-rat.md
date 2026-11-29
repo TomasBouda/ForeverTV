@@ -53,3 +53,6 @@ by its corner markers, so anything that covers the screen would either hide unde
 - Two more atlases; tests check them, that the opened hatch never enters the frame, the switches, the jumper, the
   ring and the rat's poses.
 - Not verified by tests: the swing and the wheel's rotation in the real client.
+
+**Update 2026-11-29:** the hatch mechanics are superseded by [0014](0014-narrow-brass-casing-and-settings-drawer.md): the
+board and the rat now sit in a drawer that slides out of the narrow column. The board, its switches and the rat stay.

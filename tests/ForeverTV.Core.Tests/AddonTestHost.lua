@@ -51,6 +51,7 @@ function methods:SetClampedToScreen(value) self.clamped = value end
 function methods:EnableMouse(value) self.mouse = value end
 function methods:EnableMouseWheel(value) self.wheel = value end
 function methods:RegisterForClicks(...) self.clicks = { ... } end
+function methods:SetHitRectInsets(left, right, top, bottom) self.insets = { left, right, top, bottom } end
 function methods:RegisterForDrag(button) self.drag = button end
 function methods:SetScript(event, handler) self.scripts[event] = handler end
 function methods:GetScript(event) return self.scripts[event] end
@@ -96,6 +97,8 @@ function InCombatLockdown() return Combat end
 UIParent = Object("Frame", "UIParent", nil)
 UIParent:SetSize(1920, 1080)
 GameTooltip = Object("GameTooltip", "GameTooltip", UIParent)
+DEFAULT_CHAT_FRAME = Object("Frame", "ChatFrame1", UIParent)
+function methods:AddMessage(text) self.lastMessage = text end
 GameTooltip:Hide()
 function methods:SetOwner(owner, anchor) self.owner, self.anchor = owner, anchor end
 function methods:GetOwner() return self.owner end

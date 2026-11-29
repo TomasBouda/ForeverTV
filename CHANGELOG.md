@@ -3,20 +3,19 @@
 ## 0.2.0 — 2026-11-25
 
 ### Features
-- ForeverTV is now **Gazzik's TV**, a Gazzik Industries Telecom device: new painted copper-and-brass casing with a
-  riveted TUNE knob, power lever, speaker, amber bulb and rabbit-ear antenna (`/ftv tv`).
+- ForeverTV is now **Gazzik's TV**, a Gazzik Industries Telecom device. It keeps the narrow brass casing; the
+  nameplate says Gazzik's TV and a new hand crank resizes it (`/ftv tv`).
 - The model plate on the casing shows the TV's own serial number and maker in its tooltip.
 - With the TV on and no picture yet, the screen says NO SIGNAL in green phosphor.
-- A latch on the control column opens a service hatch with the TV's settings: LOCK, antenna, tooltips and casing
+- A latch on the control column slides out a drawer with the TV's settings: LOCK, antenna, tooltips and casing
   switches, a SIZE jumper (S, M, L picture) and a RESET pad.
-- Behind the settings board lives the rat that powers the TV. He runs while it plays; click him to make him sprint.
-- The casing is repainted to match the new brass resize crank.
+- Under the settings board lives the rat that powers the TV. He runs while it plays; click him to make him sprint.
+- Volume on the speaker grille: left click or wheel up is louder, right click or wheel down quieter, with a
+  `VOL` bar on the casing footer. `/ftv vol 0-10` works in the plain frame too.
 
 ### Changes
 - The addon, the tray app, its windows and notifications and the browser extension are called Gazzik's TV.
   `/ftv`, the addon folder, saved settings and the app's data folder stay the same.
-- The casing edges repeat their rivets instead of stretching, and the casing no longer covers the title and footer
-  strips of the frame.
 
 ### Bug fixes
 - None.

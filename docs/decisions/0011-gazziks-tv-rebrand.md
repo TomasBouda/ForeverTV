@@ -69,3 +69,6 @@ ForeverTV is public; the TV needs only the serial number. ForeverTV makes its ow
 
 **Update 2026-11-26:** Codex `image_gen` works again. It painted the crank and repainted the casing to match it;
 the repaint and the service hatch are recorded in [0012](0012-service-hatch-and-rat.md).
+
+**Update 2026-11-29:** the casing parts are superseded by [0014](0014-narrow-brass-casing-and-settings-drawer.md): the narrow
+0.1.0 brass casing is back. The name, the serial plate and NO SIGNAL stay.

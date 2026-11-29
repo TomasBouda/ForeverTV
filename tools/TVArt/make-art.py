@@ -1,62 +1,19 @@
-"""Build the Gazzik's TV casing textures (ADR 0011): uncompressed BGRA TGA atlases and an offline preview.
+"""Build slice-safe painted TV textures, uncompressed BGRA TGA files and an offline contact sheet.
 
 Run from any directory: py tools/TVArt/make-art.py (Python 3 + Pillow + NumPy).
-The approved painting tv-gazzik-raw.png is never modified. It was generated on flat magenta (#FF00FF); the build
-keys the magenta out, removes the magenta spill from the edges, crops the painted pieces and scales them by 0.4.
-Cutting, keying, scaling and turning the painted knob are the only processing; no detail is drawn by code.
+The saved image-generation masters are never modified. The casing is the 0.1.0 painting (ADR 0014); the resize crank
+(crank-gazzik-raw.png) and the slide-out panel's board, bay and rat (hatch/, ADR 0012) are later paintings on flat
+magenta or green that the build keys out.
 """
 import struct
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 HERE = Path(__file__).resolve().parent
 ART = HERE.parent.parent / "addon" / "ForeverTV" / "art"
 LANCZOS = Image.Resampling.LANCZOS
-SCALE = 0.4
-
-# The opening of the painting, widened to multiples of 5 so that every scaled piece has whole-pixel sizes.
-# The addon frame sits exactly here; every piece lies outside it.
-OPENING = (250, 245, 905, 595)
-
-# Source rectangles (left, top, right, bottom), half-open, in the 1376 x 768 painting, all multiples of 5.
-PIECES = {
-    # Top band, y 115..245: corner, repeated tile (one outer and one bezel rivet, mid-lit), corner up to the gap.
-    "top_left": (100, 115, 290, 245),
-    "top_tile": (680, 115, 860, 245),
-    "top_right": (840, 115, 1005, 245),
-    # Bottom band, y 595..735: the corner holds the tape and a seam, the tile one outer and one bezel rivet.
-    "bottom_left": (100, 595, 480, 735),
-    "bottom_tile": (480, 595, 680, 735),
-    "bottom_right": (840, 595, 1005, 735),
-    # Left band, x 100..250: the top holds the solder seam, the bottom the end of the tape.
-    "left_top": (100, 245, 250, 425),
-    "left_tile": (100, 290, 250, 395),
-    "left_bottom": (100, 485, 250, 595),
-    # Right band, x 905..1005, between the opening and the control column.
-    "right_top": (905, 245, 1005, 440),
-    "right_tile": (905, 300, 1005, 400),
-    "right_bottom": (905, 540, 1005, 595),
-    # Overlays: the blank model plate (the addon writes "Gazzik's TV" on it) and the antenna with its dome.
-    "plate": (475, 140, 680, 200),
-    "antenna": (345, 15, 995, 130),
-    # Control column, x 1005..1290: bulb, TUNE knob and power lever on top, speaker below, plain copper between.
-    "column_top": (1005, 115, 1290, 505),
-    "column_tile": (1005, 505, 1290, 515),
-    "column_bottom": (1005, 515, 1290, 735),
-}
-KNOB_CENTRE, KNOB_RADIUS, KNOB_CELL = (1147.5, 312), 50, 160
-
-# Where each scaled piece goes in its atlas (left, top).
-RAILS = {
-    "bottom_left": (0, 0), "bottom_tile": (152, 0), "bottom_right": (232, 0),
-    "top_left": (298, 0), "top_tile": (374, 0), "top_right": (446, 0),
-    "left_top": (0, 64), "left_tile": (60, 64), "left_bottom": (120, 64),
-    "right_top": (180, 64), "right_tile": (220, 64), "right_bottom": (260, 64), "plate": (300, 64),
-    "antenna": (0, 160),
-}
-COLUMN = {"column_top": (0, 0), "column_bottom": (0, 160), "column_tile": (0, 248)}
 
 
 def write_tga(image, path):
@@ -68,6 +25,30 @@ def write_tga(image, path):
     assert len(path.read_bytes()) == 18 + w * h * 4
     with Image.open(path) as decoded:
         assert decoded.convert("RGBA").tobytes() == image.tobytes(), "TGA round-trip or orientation mismatch"
+
+
+def uniform(image, axis):
+    """Replicate a painted profile, without stretching screws or painted grain."""
+    w, h = image.size
+    if axis == "x":
+        return image.crop((w // 2, 0, w // 2 + 1, h)).resize((w, h))
+    return image.crop((0, h // 2, w, h // 2 + 1)).resize((w, h))
+
+
+def blend_end(image, profile, side, count=5):
+    """Meet a uniform middle exactly at each cap boundary; preserve painted cap interiors."""
+    result = image.copy()
+    for i in range(count):
+        weight = (count - i) / count
+        if side in ("left", "right"):
+            x = i if side == "left" else image.width - 1 - i
+            strip = Image.blend(image.crop((x, 0, x+1, image.height)), profile, weight)
+            result.paste(strip, (x, 0))
+        else:
+            y = i if side == "top" else image.height - 1 - i
+            strip = Image.blend(image.crop((0, y, image.width, y+1)), profile, weight)
+            result.paste(strip, (0, y))
+    return result
 
 
 def key_magenta(rgb):
@@ -87,93 +68,98 @@ def key_magenta(rgb):
     return Image.fromarray(rgba, "RGBA")
 
 
-TILES = {"top_tile": "x", "bottom_tile": "x", "left_tile": "y", "right_tile": "y"}
-OVERLAP = 20
-
-
-def seamless(image, box, axis):
-    """Cross-fade the painted run after the tile into its first OVERLAP pixels, so repeats meet without a seam."""
-    left, top, right, bottom = box
-    longer = image.crop((left, top, right + OVERLAP, bottom) if axis == "x" else (left, top, right, bottom + OVERLAP))
-    a = np.asarray(longer, dtype=np.float64)
-    if axis == "y":
-        a = a.transpose(1, 0, 2)
-    length = a.shape[1] - OVERLAP
-    tile = a[:, :length].copy()
-    weight = (np.arange(OVERLAP) + 0.5)[None, :, None] / OVERLAP
-    tile[:, :OVERLAP] = a[:, length:] * (1 - weight) + a[:, :OVERLAP] * weight
-    if axis == "y":
-        tile = tile.transpose(1, 0, 2)
-    return Image.fromarray(tile.round().astype(np.uint8), "RGBA")
-
-
-def scaled(image, box, axis=None):
-    size = (round((box[2] - box[0]) * SCALE), round((box[3] - box[1]) * SCALE))
-    piece = seamless(image, box, axis) if axis else image.crop(box)
-    # Resize premultiplied so the keyed edges do not pick up dark or purple halos.
-    return piece.convert("RGBa").resize(size, LANCZOS).convert("RGBA")
-
-
 def build():
-    master = Image.open(HERE / "tv-gazzik-raw.png").convert("RGB")
-    assert master.size == (1376, 768), "The crop contract needs the approved 1376 x 768 painting"
-    keyed = key_magenta(master)
-    # Only the dome may reach down into the top band from the antenna sprite; the rest of those rows is rail.
-    antenna = np.asarray(keyed).copy()
-    antenna[120:, :560, 3] = 0
-    antenna[120:, 820:, 3] = 0
-    keyed_antenna = Image.fromarray(antenna, "RGBA")
-    # The top tile comes from under the dome; above the rail's top edge (y 125) it must stay empty.
-    rail = np.asarray(keyed).copy()
-    rail[:125, 560:840, 3] = 0
-    keyed_rail = Image.fromarray(rail, "RGBA")
-    sources = {"antenna": keyed_antenna, "top_tile": keyed_rail}
+    master = Image.open(HERE / "tv-painted.png").convert("RGBA")
+    assert master.size == (1254, 1254), "Crop contract requires the saved 1254-square master"
 
-    pieces = {}
-    for name, box in PIECES.items():
-        assert all(v % 5 == 0 for v in box), name
-        pieces[name] = scaled(sources.get(name, keyed), box, TILES.get(name))
+    def crop(box, size):
+        return master.crop(box).resize(size, LANCZOS)
 
-    rails = Image.new("RGBA", (512, 256))
-    for name, at in RAILS.items():
-        rails.alpha_composite(pieces[name], at)
-    column = Image.new("RGBA", (128, 256))
-    for name, at in COLUMN.items():
-        column.alpha_composite(pieces[name], at)
+    # The master is art, not an exact generated grid: these measured bounds exclude its empty aperture.
+    rails = Image.new("RGBA", (256, 128))
+    for y, height, source_top, source_bottom, sample_x in ((0, 28, 322, 425, 270), (32, 22, 1126, 1218, 270)):
+        middle = uniform(crop((sample_x, source_top, sample_x+1, source_bottom), (174, height)), "x")
+        profile = middle.crop((0, 0, 1, height))
+        left = crop((24, source_top, 114, source_bottom), (22, height))
+        right = crop((958, source_top, 1232, source_bottom), (60, height))
+        rails.paste(blend_end(left, profile, "right"), (0, y))
+        rails.paste(middle, (22, y))
+        rails.paste(blend_end(right, profile, "left"), (196, y))
+    left = uniform(crop((24, 800, 114, 801), (22, 64)), "y")
+    rails.paste(left, (0, 64))
 
-    # TUNE knob: the painted knob as it is (playing) and the same pixels turned a quarter clockwise (paused).
-    # A soft circular mask keeps only the knob; the riveted ring round it stays the column's own painting.
-    cx, cy = KNOB_CENTRE
-    half = KNOB_CELL / 2
-    knob = keyed.crop((round(cx - half), round(cy - half), round(cx + half), round(cy + half)))
-    yy, xx = np.mgrid[0:KNOB_CELL, 0:KNOB_CELL]
-    radius = np.sqrt((xx + 0.5 - half) ** 2 + (yy + 0.5 - half) ** 2)
-    mask = Image.fromarray((np.clip(KNOB_RADIUS + 1 - radius, 0, 1) * 255).astype(np.uint8), "L")
+    controls = Image.new("RGBA", (64, 256))
+    # The complete dials are separate fixed sprites, on an uninterrupted painted brass column.
+    middle = uniform(crop((958, 832, 1232, 833), (60, 4)), "y")
+    top = middle.resize((60, 124))
+    bottom = crop((958, 923, 1232, 1126), (60, 64))
+    row = middle.crop((0, 0, 60, 1))
+    controls.paste(blend_end(top, row, "bottom"), (0, 0))
+    controls.paste(middle, (0, 128))
+    controls.paste(blend_end(bottom, row, "top"), (0, 160))
+    # The 4-row middle is stretched over up to hundreds of pixels; texture filtering reads the rows round it, so the
+    # unused rows above and below it repeat the same brass row instead of staying transparent.
+    for y in list(range(124, 128)) + list(range(132, 160)):
+        controls.paste(row, (0, y))
+
+    switch_master = Image.open(HERE / "controls-painted.png").convert("RGBA")
+    assert switch_master.size == (1254, 1254), "Control crop contract requires the saved square master"
     switches = Image.new("RGBA", (128, 128))
-    for index, angle in enumerate((0, -90)):
-        state = knob.rotate(angle, resample=Image.Resampling.BICUBIC, center=(half, half))
-        state.putalpha(Image.composite(state.getchannel("A"), Image.new("L", state.size, 0), mask))
-        switches.alpha_composite(state.convert("RGBa").resize((64, 64), LANCZOS).convert("RGBA"), (index * 64, 0))
-    crank_master = HERE / "crank-gazzik-raw.png"
-    if crank_master.exists():
-        crank = key_magenta(Image.open(crank_master).convert("RGB"))
-        crank = crank.crop(crank.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox())
-        crank = crank.convert("RGBa")
-        crank.thumbnail((56, 56), LANCZOS)
-        crank = crank.convert("RGBA")
-        switches.alpha_composite(crank, (64 + (64 - crank.width) // 2, 64 + (64 - crank.height) // 2))
+    # Equal square crops keep both round knob states aligned and preserve transparent edge clearance.
+    for box, size, destination in (
+        ((60, 60, 560, 560), (60, 60), (2, 2)),
+        ((688, 60, 1188, 560), (60, 60), (66, 2)),
+        ((168, 672, 452, 1162), (30, 52), (17, 70)),
+    ):
+        switches.paste(switch_master.crop(box).resize(size, LANCZOS), destination)
+    # The resize crank is Codex's painting (ADR 0012), keyed off magenta and centred in its 64 px cell.
+    crank = key_magenta(Image.open(HERE / "crank-gazzik-raw.png").convert("RGB"))
+    crank = crank.crop(crank.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox())
+    crank = crank.convert("RGBa")
+    crank.thumbnail((56, 56), LANCZOS)
+    crank = crank.convert("RGBA")
+    switches.alpha_composite(crank, (64 + (64 - crank.width) // 2, 64 + (64 - crank.height) // 2))
 
+    antenna = crop((82, 18, 372, 316), (128, 128))
+    badge = Image.new("RGBA", (256, 32))
+    badge.paste(crop((362, 330, 765, 416), (146, 24)), (0, 0))
+    textures = {"rails": rails, "controls": controls, "antenna": antenna, "badge": badge, "switches": switches}
+    # Generation can leave saturated colour in antialiased cutout fringes. Keep those fringes brass;
+    # only the speaker's interior is allowed a green jewel. Alpha and the painted master stay intact.
+    for name, image in textures.items():
+        for y in range(image.height):
+            for x in range(image.width):
+                if name == "controls" and 12 <= x < 50 and 164 <= y < 190:
+                    continue
+                r, g, b, a = image.getpixel((x, y))
+                if r < 70 and g > 200:
+                    g = min(190, r + 60)
+                if r > 200 and g < 70 and b > 200:
+                    b = 100
+                image.putpixel((x, y), (r, g, b, a))
     ART.mkdir(parents=True, exist_ok=True)
-    for name, image in (("rails", rails), ("column", column), ("switches", switches)):
-        image.save(HERE / f"{name}-gazzik.png")
-        write_tga(image, ART / f"{name}.tga")
-    for old in ("antenna", "badge", "controls"):
-        (ART / f"{old}.tga").unlink(missing_ok=True)
-    if (HERE / "hatch" / "parts.png").exists():
-        build_hatch()
-    preview(pieces, switches)
-    for name, box in PIECES.items():
-        print(f"{name:14} {box} -> {pieces[name].size}")
+    for name, image in textures.items():
+        image.save(HERE / (name + ".png"))
+        write_tga(image, ART / (name + ".tga"))
+    (ART / "column.tga").unlink(missing_ok=True)
+    build_hatch()
+
+    # Stretch contracts are exact, including RGBA, rather than approximate visual similarities.
+    for y, h in ((0, 28), (32, 22)):
+        sample = rails.crop((22, y, 23, y+h)).tobytes()
+        assert all(rails.crop((x, y, x+1, y+h)).tobytes() == sample for x in range(22, 196))
+    assert all(left.crop((0, y, 22, y+1)).tobytes() == left.crop((0, 0, 22, 1)).tobytes() for y in range(64))
+    assert all(controls.crop((0, y, 60, y+1)).tobytes() == row.tobytes() for y in range(128, 132))
+    # A stronger check than the boundary rule: only the fixed speaker section may contain marker-like green.
+    def marker_colour(pixel):
+        r, g, b, a = pixel
+        return a > 0 and ((r > 200 and g < 70 and b > 200) or (r < 70 and g > 200))
+    assert not any(marker_colour(p) for p in rails.getdata())
+    assert not any(marker_colour(p) for p in controls.crop((0, 0, 60, 132)).getdata())
+    assert not any(marker_colour(p) for p in controls.crop((0, 160, 8, 224)).getdata())
+    assert not any(marker_colour(p) for p in switches.getdata())
+    preview(textures)
+    print("Built 7 power-of-two RGBA PNG / uncompressed 32-bit TGA pairs; uniform stretch and edge palette checks passed.")
 
 
 # The service hatch (ADR 0012): paintings in hatch/, cut into hatch.tga (512 x 256) and bits.tga (256 x 256).
@@ -270,50 +256,69 @@ def build_hatch():
     for y in range(152, 168, 4):
         hatch.paste(band, (208, y))
     for name, image in (("hatch", hatch), ("bits", bits)):
-        image.save(HERE / f"{name}-gazzik.png")
+        image.save(HERE / f"{name}.png")
         write_tga(image, ART / f"{name}.tga")
 
 
-def preview(pieces, switches, width=652, height=420):
-    """Assemble the casing round a frame of the default size the way ForeverTV.lua does, on mid-grey."""
-    canvas = Image.new("RGBA", (width + 60 + 154 + 40, height + 52 + 56 + 120), (96, 96, 100, 255))
-    fx, fy = 20 + 60, 92 + 52
-    ImageDraw.Draw(canvas).rectangle((fx, fy, fx + width - 1, fy + height - 1), fill=(20, 20, 26, 255))
+def preview(textures):
+    sheet = Image.new("RGBA", (1500, 1120), (25, 29, 32, 255))
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default(size=17)
+    small = ImageFont.load_default(size=12)
 
-    def put(name, x, y, w=None, h=None):
-        image = pieces[name]
-        image = image.crop((0, 0, min(image.width, w or image.width), min(image.height, h or image.height)))
-        canvas.alpha_composite(image, (round(x), round(y)))
+    def label(x, y, text, size=font):
+        draw.text((x, y), text, font=size, fill="#efd69d")
 
-    def across(name, x0, x1, y):
-        for x in range(x0, x1, pieces[name].width):
-            put(name, x, y, w=x1 - x)
+    def paste_piece(name, box, destination, size):
+        sheet.alpha_composite(textures[name].crop(box).resize(size, LANCZOS), destination)
 
-    def down(name, x, y0, y1):
-        for y in range(y0, y1, pieces[name].height):
-            put(name, x, y, h=y1 - y)
+    def tv(x, y, w, h, paused=False):
+        # x/y is the ORIGINAL frame's top-left, with all original geometry retained.
+        draw.rectangle((x, y, x+w-1, y+h-1), fill=(20, 20, 25))
+        draw.rectangle((x+6, y+32, x+w-7, y+h-29), fill=(0, 0, 0))
+        paste_piece("rails", (22,0,196,28), (x,y), (w,26))
+        paste_piece("rails", (22,32,196,54), (x,y+h-22), (w,22))
+        colours = [(255, 0, 255), (0, 255, 0), (0, 255, 255)]
+        for mx, my, order in ((x+6,y+26,(0,1,2)), (x+w-24,y+26,(1,2,0)),
+                              (x+6,y+h-28,(2,0,1)), (x+w-24,y+h-28,(0,2,1))):
+            for i, c in enumerate(order):
+                draw.rectangle((mx+i*6,my,mx+i*6+5,my+5), fill=colours[c])
+        draw.rectangle((x+24,y+26,x+29,y+31), fill=colours[2 if paused else 1])
+        for sy, height, dy in ((0,28,y-28),(32,22,y+h)):
+            paste_piece("rails", (0,sy,22,sy+height), (x-22,dy), (22,height))
+            paste_piece("rails", (22,sy,196,sy+height), (x,dy), (w,height))
+            paste_piece("rails", (196,sy,256,sy+height), (x+w,dy), (60,height))
+        paste_piece("rails", (0,64,22,128), (x-22,y), (22,h))
+        paste_piece("controls", (0,0,60,124), (x+w,y), (60,124))
+        paste_piece("controls", (0,128,60,132), (x+w,y+124), (60,h-188))
+        paste_piece("controls", (0,160,60,224), (x+w,y+h-64), (60,64))
+        sx = 64 if paused else 0
+        paste_piece("switches", (sx,0,sx+64,64), (x+w+6,y+8), (48,48))
+        paste_piece("switches", (0,64,64,128), (x+w+6,y+68), (48,48))
+        paste_piece("switches", (64,64,128,128), (x+w+22,y+h-10), (32,32))
+        paste_piece("antenna", (0,0,128,128), (x-12,y-132), (104,104))
+        bx = x + (w+38-146)//2
+        paste_piece("badge", (0,0,146,24), (bx,y-26), (146,24))
+        draw.text((bx+40,y-20), "Gazzik's TV", font=small, fill="#482407", stroke_width=0)
 
-    right, bottom = fx + width, fy + height
-    put("top_left", fx - 60, fy - 52)
-    across("top_tile", fx + 16, right - 26, fy - 52)
-    put("top_right", right - 26, fy - 52)
-    put("plate", fx + width / 2 - 41, fy - 42)
-    put("antenna", fx + width / 2 - 93, fy - 92)
-    put("bottom_left", fx - 60, bottom)
-    across("bottom_tile", fx + 92, right - 26, bottom)
-    put("bottom_right", right - 26, bottom)
-    put("left_top", fx - 60, fy)
-    down("left_tile", fx - 60, fy + 72, bottom - 44)
-    put("left_bottom", fx - 60, bottom - 44)
-    put("right_top", right, fy)
-    down("right_tile", right, fy + 78, bottom - 22)
-    put("right_bottom", right, bottom - 22)
-    put("column_top", right + 40, fy - 52)
-    down("column_tile", right + 40, fy + 104, bottom - 32)
-    put("column_bottom", right + 40, bottom - 32)
-    canvas.alpha_composite(switches.crop((64, 0, 128, 64)), (right + 40 + 25, fy - 52 + 50))
-    canvas.alpha_composite(switches.crop((64, 64, 128, 128)), (right + 154 - 48, bottom + 56 - 40))
-    canvas.save(HERE / "preview-gazzik.png")
+    label(30, 20, "GAZZIK'S TV - painted brass + copper (the 0.1.0 casing)")
+    label(30, 49, "Offline composition. TUNE toggles playback; power hides the frame; crank resizes; speaker sets the volume.", small)
+    tv(60, 215, 652, 420)
+    label(40, 680, "Default: original frame 652 x 420; rails 28 / 22 / 22 / 60 px")
+    tv(850, 215, 252, 195, paused=True)
+    label(830, 465, "Minimum: 252 x 195 / paused pointer", small)
+    label(830, 485, "Fixed 124 px controls + 64 px speaker", small)
+    label(830, 505, "7 px uniform middle; no detail stretches", small)
+    paste_piece("switches", (0,0,64,64), (850,560), (96,96))
+    paste_piece("switches", (64,0,128,64), (1010,560), (96,96))
+    label(850, 660, "Playing", small)
+    label(1010, 660, "Paused", small)
+    label(40, 730, "DELIVERY TEXTURES (native resolution, transparent unused pixels)")
+    for name, x, y in (("rails",40,800),("controls",380,800),("antenna",520,800),("badge",730,800),("switches",1050,800)):
+        label(x, y-28, name + ".tga", small)
+        sheet.alpha_composite(textures[name], (x,y))
+    label(40, 1080, "Fixed corners | pixel-identical stretch profiles | green jewel restricted to speaker interior", small)
+    sheet.convert("RGB").save(HERE / "preview.png")
 
 
 if __name__ == "__main__":

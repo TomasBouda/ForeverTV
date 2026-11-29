@@ -50,8 +50,8 @@ public class AddonSourceTests
         var script = RunAddon();
         var expected = new Dictionary<string, (int Width, int Height)>
         {
-            ["rails"] = (512, 256), ["column"] = (128, 256), ["switches"] = (128, 128),
-            ["hatch"] = (512, 256), ["bits"] = (256, 256)
+            ["rails"] = (256, 128), ["controls"] = (64, 256), ["antenna"] = (128, 128), ["badge"] = (256, 32),
+            ["switches"] = (128, 128), ["hatch"] = (512, 256), ["bits"] = (256, 256)
         };
         var referenced = new HashSet<string>();
         const string prefix = @"Interface\AddOns\ForeverTV\art\";
@@ -125,7 +125,7 @@ public class AddonSourceTests
             for _, object in ipairs(Objects) do
                 if object.template == "UIPanelButtonTemplate" then play = object end
                 if object.scripts.OnMouseDown and not grip then grip = object end
-                if object.kind == "Texture" and object.parent.width == 6 and object.parent.height == 6 then
+                if object.kind == "Texture" and object.parent.width == 6 and object.parent.height == 6 and not state then
                     state = object
                 end
             end
@@ -207,8 +207,9 @@ public class AddonSourceTests
             assert(markers == 4)
             for _, object in ipairs(Objects) do
                 if object.kind == "Frame" and object.width == 6 and object.height == 6 then
+                    -- The play state cell, then the volume cell.
                     local state = Bounds(object)
-                    assert(math.abs(state.left - frame.left - 24) < 0.001
+                    assert((math.abs(state.left - frame.left - 24) < 0.001 or math.abs(state.left - frame.left - 30) < 0.001)
                         and math.abs(state.top - frame.top - 26) < 0.001,
                         "State position " .. state.left .. "," .. state.top .. " frame " .. frame.left .. "," .. frame.top)
                 end
@@ -259,7 +260,7 @@ public class AddonSourceTests
             local pointer, state
             for _, object in ipairs(Objects) do
                 if object.parent == tune then pointer = object end
-                if object.kind == "Texture" and object.parent.width == 6 and object.parent.height == 6 then
+                if object.kind == "Texture" and object.parent.width == 6 and object.parent.height == 6 and not state then
                     state = object
                 end
             end
@@ -328,17 +329,15 @@ public class AddonSourceTests
                 end
                 return false
             end
-            local x = frame.left - 59
-            while x < frame.left + frame.width + 39 do
-                assert(Covered(x, frame.top - 30) and Covered(x, frame.top + frame.height + 30), "Gap at x " .. x)
+            -- The 0.1.0 casing: rails of 28 (top), 22 (bottom), 22 (left) and the 60-pixel control column.
+            local x = frame.left - 22
+            while x < frame.left + frame.width + 60 do
+                assert(Covered(x, frame.top - 14) and Covered(x, frame.top + frame.height + 11), "Gap at x " .. x)
                 x = x + 1
             end
-            local y = frame.top - 51
-            while y < frame.top + frame.height + 55 do
-                assert(Covered(frame.left + frame.width + 97, y), "Column gap at y " .. y)
-                if y >= frame.top and y < frame.top + frame.height then
-                    assert(Covered(frame.left - 30, y) and Covered(frame.left + frame.width + 20, y), "Gap at y " .. y)
-                end
+            local y = frame.top
+            while y < frame.top + frame.height do
+                assert(Covered(frame.left - 11, y) and Covered(frame.left + frame.width + 30, y), "Gap at y " .. y)
                 y = y + 1
             end
             local badge
@@ -356,7 +355,58 @@ public class AddonSourceTests
             """);
     }
     [Fact]
-    public void Service_hatch_opens_the_settings_board_and_the_rat_behind_it()
+    public void Speaker_sets_the_volume_cell_and_shows_the_bar()
+    {
+        var script = RunAddon("{ skin = 'tv', shown = true }");
+        script.DoString("""
+            local function Cell()
+                for _, object in ipairs(Objects) do
+                    if object.kind == "Frame" and object.width == 6 and object.height == 6 then
+                        local cell = Bounds(object)
+                        if math.abs(cell.left - Bounds(ForeverTVFrame).left - 30) < 0.001 then return object end
+                    end
+                end
+            end
+            local holder = Cell()
+            assert(holder and not holder:IsShown(), "no volume cell until the player sets one")
+            local texture
+            for _, object in ipairs(Objects) do if object.parent == holder then texture = object end end
+            ForeverTVVolume.scripts.OnClick(ForeverTVVolume, "RightButton")
+            assert(ForeverTVDB.volume == 9 and holder:IsShown())
+            assert(math.abs(texture.colours[1][1] * 255 - (55 + 20 * 9)) < 0.001)
+            assert(texture.colours[1][2] == 0 and texture.colours[1][3] == 0)
+            assert(ForeverTVVolumeBar:IsShown(), "the bar shows the change")
+            ForeverTVVolume.scripts.OnMouseWheel(ForeverTVVolume, 1)
+            ForeverTVVolume.scripts.OnClick(ForeverTVVolume, "LeftButton")
+            assert(ForeverTVDB.volume == 10, "capped at full volume")
+            SlashCmdList.FOREVERTV("vol 0")
+            assert(ForeverTVDB.volume == 0)
+            SlashCmdList.FOREVERTV("vol -")
+            assert(ForeverTVDB.volume == 0)
+            SlashCmdList.FOREVERTV("vol 4")
+            ForeverTVVolume.scripts.OnEnter(ForeverTVVolume)
+            assert(GameTooltip.text == "Volume 4 / 10")
+            ForeverTVVolumeBar.scripts.OnUpdate(ForeverTVVolumeBar, 2.5)
+            assert(not ForeverTVVolumeBar:IsShown() and ForeverTVVolumeBar.scripts.OnUpdate == nil)
+            """);
+    }
+
+    [Fact]
+    public void A_saved_volume_is_drawn_after_login()
+    {
+        var script = RunAddon("{ shown = true, volume = 3 }");
+        script.DoString("""
+            local found
+            for _, object in ipairs(Objects) do
+                if object.kind == "Texture" and object.parent and object.parent.width == 6 and object.colours
+                    and object.colours[1][1] * 255 > 114 and object.colours[1][1] * 255 < 116 then found = object end
+            end
+            assert(found and found.parent:IsShown())
+            """);
+    }
+
+    [Fact]
+    public void Settings_drawer_slides_out_with_the_board_and_the_rat_under_it()
     {
         var script = RunAddon("{ skin = 'tv', shown = true }");
         script.DoString("""
@@ -377,7 +427,7 @@ public class AddonSourceTests
                     local tip = object.scripts.OnEnter
                     if tip then
                         tip(object)
-                        if GameTooltip.text == "Service hatch (settings)" then latch = object end
+                        if GameTooltip.text == "Settings drawer" then latch = object end
                     end
                 end
             end
@@ -385,15 +435,18 @@ public class AddonSourceTests
             local frame = Bounds(ForeverTVFrame)
             local column = ForeverTVTune.parent
             assert(column:IsShown())
+            assert(not ForeverTVDrawerSlot:IsShown())
             latch.scripts.OnClick(latch)
             Run(0.5)
-            assert(not column:IsShown(), "column front swung away")
+            assert(column:IsShown() and ForeverTVDrawerSlot:IsShown(), "the drawer slides out beside the column")
+            local slot = Bounds(ForeverTVDrawerSlot)
+            assert(slot.left >= frame.left + frame.width + 57, "the drawer lies right of the casing")
             local board = Label("LOCK").parent
             assert(board:IsShown() and Label("RESET") and Label("SIZE"))
             assert(not ForeverTVRatBay:IsShown(), "the rat waits behind the shut board")
-            -- Nothing of the hatch enters the frame.
+            -- Nothing of the drawer enters the frame.
             for _, object in ipairs(Objects) do
-                if object.kind == "Texture" and IsDescendant(object, ForeverTVSkin) and object.texture then
+                if object.kind == "Texture" and IsDescendant(object, ForeverTVDrawerSlot) and object.texture then
                     local art = Bounds(object)
                     assert(art.left >= frame.left + frame.width or art.top + art.height <= frame.top
                         or art.top >= frame.top + frame.height or art.left + art.width <= frame.left)
@@ -445,7 +498,7 @@ public class AddonSourceTests
             -- The latch shuts everything; the CASE switch takes the casing off.
             latch.scripts.OnClick(latch)
             Run(0.5)
-            assert(column:IsShown() and not ForeverTVRatBay:IsShown())
+            assert(column:IsShown() and not ForeverTVRatBay:IsShown() and not ForeverTVDrawerSlot:IsShown())
             latch.scripts.OnClick(latch)
             Run(0.5)
             switches[4].scripts.OnClick(switches[4])

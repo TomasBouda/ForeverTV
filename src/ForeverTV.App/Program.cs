@@ -223,6 +223,7 @@ internal static class Program
             double tickMsTotal = 0, tickMsMax = 0, fullMsMax = 0;
             Rectangle? placed = null;
             bool? applied = null;
+            int? appliedVolume = null;
             var lostWatch = new Stopwatch();
             var wasForeground = true;
             bool? placedActive = null;
@@ -280,6 +281,15 @@ internal static class Program
                     applied = play;
                     Report(play ? "Play (addon)" : "Pause (addon or TV gone)");
                     Post(() => overlay.SetPlaying(play));
+                }
+
+                // The volume the addon asks for (ADR 0013); an addon without the volume cell leaves YouTube's own volume.
+                if (result.Rect is not null && result.Volume is { } step && step != appliedVolume)
+                {
+                    appliedVolume = step;
+                    var volume = step * 100 / MarkerDetector.VolumeSteps;
+                    Report($"Volume {volume} % (addon)");
+                    Post(() => overlay.SetVolume(volume));
                 }
 
                 // Shown whenever the TV is on the screen, not only while WoW is active (ADR 0008). Out of focus the window

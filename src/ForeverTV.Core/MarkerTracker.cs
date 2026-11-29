@@ -10,8 +10,11 @@ public interface IRegionCapture
 
 public enum ScanKind { Local, Full }
 
-/// <summary>Playing is the addon's play/pause state, null when it was not readable in this tick.</summary>
-public sealed record TrackResult(VideoRect? Rect, ScanKind Scan, int NextDelayMs, bool? Playing = null);
+/// <summary>
+/// Playing is the addon's play/pause state and Volume its volume step (0 to <see cref="MarkerDetector.VolumeSteps"/>),
+/// each null when it was not readable in this tick.
+/// </summary>
+public sealed record TrackResult(VideoRect? Rect, ScanKind Scan, int NextDelayMs, bool? Playing = null, int? Volume = null);
 
 /// <summary>
 /// Follows the markers. Normally it reads small areas around where each marker should be; when one is missing it scans
@@ -61,9 +64,10 @@ public sealed class MarkerTracker(IRegionCapture capture, Func<long>? clockMs = 
             _rect = found;
             _last = hits.ToArray();
             _lastSeen = now;
-            var playing = topLeftRegion is null ? null
-                : MarkerDetector.ReadPlaying(topLeftRegion, hits.First(h => h.Corner == Corner.TopLeft));
-            return new TrackResult(found, scan, now - _lastMoved < MovingWindowMs ? MovingDelayMs : StillDelayMs, playing);
+            var topLeft = hits.First(h => h.Corner == Corner.TopLeft);
+            var playing = topLeftRegion is null ? null : MarkerDetector.ReadPlaying(topLeftRegion, topLeft);
+            var volume = topLeftRegion is null ? null : MarkerDetector.ReadVolume(topLeftRegion, topLeft);
+            return new TrackResult(found, scan, now - _lastMoved < MovingWindowMs ? MovingDelayMs : StillDelayMs, playing, volume);
         }
 
         _last = null;

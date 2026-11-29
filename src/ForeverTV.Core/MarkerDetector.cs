@@ -71,6 +71,29 @@ public static class MarkerDetector
         };
     }
 
+    /// <summary>Volume steps the addon can ask for; 0 is silent, <see cref="VolumeSteps"/> is full volume.</summary>
+    public const int VolumeSteps = 10;
+
+    /// <summary>Red of the volume cell for a step: 55 + 20 per step, green and blue zero.</summary>
+    public static int VolumeRed(int step) => 55 + 20 * step;
+
+    /// <summary>
+    /// The second cell right of the top-left marker carries the volume step (ADR 0013): pure red, brighter for louder.
+    /// Green and blue stay low, so it is never one of the marker hues. Null when the cell is not there (an older addon,
+    /// the cell not in this region) or not a volume red.
+    /// </summary>
+    public static int? ReadVolume(PixelRegion region, MarkerHit topLeft)
+    {
+        var x = topLeft.X - region.OriginX + MarkerWidth + CellSize + CellSize / 2;
+        var y = topLeft.Y - region.OriginY + CellSize / 2;
+        if (x < 0 || y < 0 || x >= region.Width || y >= region.Height) return null;
+        var i = (y * region.Width + x) * 4;
+        int blue = region.Pixels[i], green = region.Pixels[i + 1], red = region.Pixels[i + 2];
+        if (green > 30 || blue > 30 || red < VolumeRed(0) - 10) return null;
+        var step = (int)Math.Round((red - VolumeRed(0)) / 20.0, MidpointRounding.AwayFromZero);
+        return Math.Clamp(step, 0, VolumeSteps);
+    }
+
     private static bool Matches(PixelRegion r, int x, int y, Pattern p) =>
         HueAt(r, x, y) == p.A && HueAt(r, x + CellSize, y) == p.B && HueAt(r, x + 2 * CellSize, y) == p.C;
 

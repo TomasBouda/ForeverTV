@@ -1,7 +1,7 @@
 -- Gazzik's TV (the ForeverTV addon; ADR 0011 keeps the folder, ForeverTVDB and /ftv). Draws a frame with four corner markers; the desktop app finds them on the screen and lays its
 -- click-through video window over the black area, so clicks on the video land here, also in combat. The only thing
--- the app reads besides the position is the play state cell right of the top-left marker. No game data is read or
--- shown to the app.
+-- the app reads besides the position are the play state and volume cells right of the top-left marker. No game data
+-- is read or shown to the app.
 
 local TITLE_HEIGHT = 26
 local FOOTER_HEIGHT = 22
@@ -202,6 +202,42 @@ local function SetPaused(paused)
     ShowPlayState()
 end
 
+-- The second cell right of the top-left marker carries the volume step (ADR 0013): red 55 + 20 per step, no green or
+-- blue, so it is never a marker colour. Must match MarkerDetector.ReadVolume. Without a saved volume the cell stays
+-- hidden and the app leaves YouTube's own volume alone.
+local VOLUME_STEPS = 10
+local volumeHolder = CreateFrame("Frame", nil, frame)
+volumeHolder:SetFrameLevel(frame:GetFrameLevel() + 10)
+volumeHolder:SetSize(CELL, CELL)
+volumeHolder:SetPoint("TOPLEFT", frame, "TOPLEFT", BAND + MARKER_WIDTH + CELL, -TITLE_HEIGHT)
+local volumeCell = volumeHolder:CreateTexture(nil, "OVERLAY")
+volumeCell:SetAllPoints(volumeHolder)
+volumeHolder:Hide()
+
+-- The casing listens here to move its volume bar; announce says the change came from the player, not a reload.
+local volumeListeners = {}
+
+local function CurrentVolume()
+    return (ForeverTVDB and ForeverTVDB.volume) or VOLUME_STEPS
+end
+
+local function ShowVolume(announce)
+    local step = ForeverTVDB and ForeverTVDB.volume
+    if step then
+        volumeCell:SetColorTexture((55 + 20 * step) / 255, 0, 0, 1)
+        volumeHolder:Show()
+    else
+        volumeHolder:Hide()
+    end
+    for _, listener in ipairs(volumeListeners) do listener(CurrentVolume(), announce) end
+end
+
+local function SetVolume(step)
+    if step < 0 then step = 0 elseif step > VOLUME_STEPS then step = VOLUME_STEPS end
+    ForeverTVDB.volume = step
+    ShowVolume(true)
+end
+
 playButton:SetScript("OnClick", function()
     SetPaused(not ForeverTVDB.paused)
 end)
@@ -209,31 +245,16 @@ Marker("TOPRIGHT", -BAND, -TITLE_HEIGHT, GREEN, CYAN, MAGENTA)
 Marker("BOTTOMLEFT", BAND, FOOTER_HEIGHT, CYAN, MAGENTA, GREEN)
 Marker("BOTTOMRIGHT", -BAND, FOOTER_HEIGHT, MAGENTA, CYAN, GREEN)
 
--- The Gazzik's TV casing (ADR 0011) surrounds the original frame and never enters it: the video, the marker bands and
--- the state cell keep their original anchors, sizes and colours. One UI unit is one pixel of the art (0.4 of the
--- painting in tools/TVArt). Corners are fixed; the straight runs repeat a painted tile and cut the last one short.
-local CASING_LEFT, CASING_TOP, CASING_RIGHT, CASING_BOTTOM = 60, 52, 40, 56
-local COLUMN_WIDTH = 114
+-- The Gazzik's TV casing is the narrow brass casing of 0.1.0 (ADR 0014): rails of 28, 22 and 22 pixels and a 60-pixel
+-- control column surround the original frame and never enter it. Brass strips cover only the title and footer; the
+-- video, the marker bands and the state cells keep their original anchors, sizes and colours.
+local RAIL_TOP, RAIL_BOTTOM, RAIL_LEFT, COLUMN_WIDTH = 28, 22, 22, 60
 local ART = "Interface\\AddOns\\ForeverTV\\art\\"
--- Atlas rectangles { atlas, left, top, right, bottom } in pixels; tools/TVArt/README.md has the slice contract.
+-- The settings drawer's atlas rectangles { atlas, left, top, right, bottom } in pixels; tools/TVArt/README.md has the
+-- slice contract. The casing's own atlases are addressed directly in CreateTVSkin, as in 0.1.0.
 local ATLAS = {
-    rails = { 512, 256 }, column = { 128, 256 },
-    topLeft = { "rails", 298, 0, 374, 52 }, topTile = { "rails", 374, 0, 446, 52 },
-    topRight = { "rails", 446, 0, 512, 52 },
-    bottomLeft = { "rails", 0, 0, 152, 56 }, bottomTile = { "rails", 152, 0, 232, 56 },
-    bottomRight = { "rails", 232, 0, 298, 56 },
-    leftTop = { "rails", 0, 64, 60, 136 }, leftTile = { "rails", 60, 64, 120, 106 },
-    leftBottom = { "rails", 120, 64, 180, 108 },
-    rightTop = { "rails", 180, 64, 220, 142 }, rightTile = { "rails", 220, 64, 260, 104 },
-    rightBottom = { "rails", 260, 64, 300, 86 },
-    plate = { "rails", 300, 64, 382, 88 }, antenna = { "rails", 0, 160, 260, 206 },
-    columnTop = { "column", 0, 0, 114, 156 }, columnTile = { "column", 0, 248, 114, 252 },
-    columnBottom = { "column", 0, 160, 114, 248 },
-    -- The service hatch: the settings board, the rat's bay behind it, and the backs of the hatch and the board.
     hatch = { 512, 256 }, bits = { 256, 256 },
-    board = { "hatch", 0, 0, 102, 222 }, bay = { "hatch", 104, 0, 206, 222 },
-    hatchBackTop = { "hatch", 208, 0, 322, 74 }, hatchBackBottom = { "hatch", 208, 76, 322, 150 },
-    hatchBackTile = { "hatch", 208, 156, 322, 160 }, boardBack = { "hatch", 324, 0, 426, 222 },
+    board = { "hatch", 0, 0, 102, 222 }, bay = { "hatch", 104, 0, 206, 222 }, boardBack = { "hatch", 324, 0, 426, 222 },
     wheel = { "bits", 0, 0, 88, 88 },
     rat1 = { "bits", 90, 0, 146, 56 }, rat2 = { "bits", 146, 0, 202, 56 }, rat3 = { "bits", 200, 0, 256, 56 },
     rat4 = { "bits", 90, 58, 146, 114 }, ratIdle = { "bits", 146, 58, 202, 114 },
@@ -267,28 +288,27 @@ local function CreateTVSkin()
         StopSizing()
     end)
 
-    -- A piece of an atlas at its own pixel size; a cut tile shows only its first width or height pixels.
-    local function Shape(texture, name, width, height)
+    -- Painted masters, crop coordinates and the deterministic build live in tools/TVArt. UV rectangles exclude unused
+    -- atlas pixels; fixed caps never stretch with the frame.
+    local function Art(parent, name, u1, u2, v1, v2)
+        local texture = parent:CreateTexture(nil, "ARTWORK")
+        texture:SetTexture(ART .. name)
+        texture:SetTexCoord(u1, u2, v1, v2)
+        return texture
+    end
+
+    -- A piece of the drawer's atlases at its own pixel size.
+    local function Shape(texture, name)
         local piece = ATLAS[name]
         local size = ATLAS[piece[1]]
-        local u1, u2 = piece[2] / size[1], piece[4] / size[1]
-        local v1, v2 = piece[3] / size[2], piece[5] / size[2]
-        if width then u2 = u1 + (u2 - u1) * width / (piece[4] - piece[2]) end
-        if height then v2 = v1 + (v2 - v1) * height / (piece[5] - piece[3]) end
-        texture:SetTexCoord(u1, u2, v1, v2)
-        texture:SetSize(width or (piece[4] - piece[2]), height or (piece[5] - piece[3]))
+        texture:SetTexCoord(piece[2] / size[1], piece[4] / size[1], piece[3] / size[2], piece[5] / size[2])
+        texture:SetSize(piece[4] - piece[2], piece[5] - piece[3])
     end
 
     local function Piece(parent, name)
         local texture = parent:CreateTexture(nil, "ARTWORK")
         texture:SetTexture(ART .. ATLAS[name][1])
         Shape(texture, name)
-        return texture
-    end
-
-    local function Fixed(parent, name, point)
-        local texture = Piece(parent, name)
-        texture:SetPoint(point, parent, point, 0, 0)
         return texture
     end
 
@@ -305,87 +325,63 @@ local function CreateTVSkin()
     end
 
     local top = Panel()
-    top:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -CASING_LEFT, 0)
-    top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", CASING_RIGHT, 0)
-    top:SetHeight(CASING_TOP)
+    top:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -RAIL_LEFT, 0)
+    top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", COLUMN_WIDTH, 0)
+    top:SetHeight(RAIL_TOP)
     local bottom = Panel()
-    bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -CASING_LEFT, 0)
-    bottom:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", CASING_RIGHT, 0)
-    bottom:SetHeight(CASING_BOTTOM)
+    bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -RAIL_LEFT, 0)
+    bottom:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", COLUMN_WIDTH, 0)
+    bottom:SetHeight(RAIL_BOTTOM)
     local left = Panel()
     left:SetPoint("TOPRIGHT", frame, "TOPLEFT", 0, 0)
     left:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", 0, 0)
-    left:SetWidth(CASING_LEFT)
-    local right = Panel()
-    right:SetPoint("TOPLEFT", frame, "TOPRIGHT", 0, 0)
-    right:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", 0, 0)
-    right:SetWidth(CASING_RIGHT)
+    left:SetWidth(RAIL_LEFT)
     local column = Panel()
-    column:SetPoint("TOPLEFT", frame, "TOPRIGHT", CASING_RIGHT, CASING_TOP)
-    column:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", CASING_RIGHT, -CASING_BOTTOM)
+    column:SetPoint("TOPLEFT", frame, "TOPRIGHT", 0, 0)
+    column:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", 0, 0)
     column:SetWidth(COLUMN_WIDTH)
 
-    Fixed(top, "topLeft", "TOPLEFT")
-    Fixed(top, "topRight", "TOPRIGHT")
-    Fixed(bottom, "bottomLeft", "TOPLEFT")
-    Fixed(bottom, "bottomRight", "TOPRIGHT")
-    Fixed(left, "leftTop", "TOPLEFT")
-    Fixed(left, "leftBottom", "BOTTOMLEFT")
-    Fixed(right, "rightTop", "TOPLEFT")
-    Fixed(right, "rightBottom", "BOTTOMLEFT")
-    Fixed(column, "columnTop", "TOPLEFT")
-    Fixed(column, "columnBottom", "BOTTOMLEFT")
-
-    -- Straight runs: tiles from 'first' pixels after the panel's start to 'last' pixels before its end.
-    -- 'extra' is how much longer the panel is than the frame side it follows.
-    local runs = {
-        { panel = top, name = "topTile", across = true, first = 76, last = 66, extra = CASING_LEFT + CASING_RIGHT },
-        { panel = bottom, name = "bottomTile", across = true, first = 152, last = 66,
-          extra = CASING_LEFT + CASING_RIGHT },
-        { panel = left, name = "leftTile", first = 72, last = 44, extra = 0 },
-        { panel = right, name = "rightTile", first = 78, last = 22, extra = 0 },
-        { panel = column, name = "columnTile", first = 156, last = 88, extra = CASING_TOP + CASING_BOTTOM },
-    }
-
-    local function Layout()
-        local width, height = frame:GetWidth(), frame:GetHeight()
-        if not width or not height then return end
-        for _, run in ipairs(runs) do
-            local piece = ATLAS[run.name]
-            local step, length
-            if run.across then
-                step = piece[4] - piece[2]
-                length = width + run.extra - run.first - run.last
-            else
-                step = piece[5] - piece[3]
-                length = height + run.extra - run.first - run.last
-            end
-            run.tiles = run.tiles or {}
-            local count = math.max(0, math.ceil(length / step))
-            local index = 1
-            while index <= count do
-                local offset = run.first + (index - 1) * step
-                local size = math.min(step, length - (index - 1) * step)
-                local tile = run.tiles[index]
-                if not tile then
-                    tile = Piece(run.panel, run.name)
-                    if run.across then
-                        tile:SetPoint("TOPLEFT", run.panel, "TOPLEFT", offset, 0)
-                    else
-                        tile:SetPoint("TOPLEFT", run.panel, "TOPLEFT", 0, -offset)
-                    end
-                    run.tiles[index] = tile
-                end
-                if run.across then Shape(tile, run.name, size, nil) else Shape(tile, run.name, nil, size) end
-                tile:Show()
-                index = index + 1
-            end
-            while run.tiles[index] do
-                run.tiles[index]:Hide()
-                index = index + 1
-            end
-        end
+    local function Horizontal(rail, y, height)
+        local first = Art(rail, "rails", 0, 22 / 256, y / 128, (y + height) / 128)
+        first:SetPoint("TOPLEFT", rail, "TOPLEFT", 0, 0)
+        first:SetPoint("BOTTOMLEFT", rail, "BOTTOMLEFT", 0, 0)
+        first:SetWidth(RAIL_LEFT)
+        local last = Art(rail, "rails", 196 / 256, 1, y / 128, (y + height) / 128)
+        last:SetPoint("TOPRIGHT", rail, "TOPRIGHT", 0, 0)
+        last:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", 0, 0)
+        last:SetWidth(COLUMN_WIDTH)
+        local middle = Art(rail, "rails", 22 / 256, 196 / 256, y / 128, (y + height) / 128)
+        middle:SetPoint("TOPLEFT", first, "TOPRIGHT", 0, 0)
+        middle:SetPoint("BOTTOMRIGHT", last, "BOTTOMLEFT", 0, 0)
     end
+    Horizontal(top, 0, RAIL_TOP)
+    Horizontal(bottom, 32, RAIL_BOTTOM)
+
+    local titleBezel = Art(skin, "rails", 22 / 256, 196 / 256, 0, 28 / 128)
+    titleBezel:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    titleBezel:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    titleBezel:SetHeight(TITLE_HEIGHT)
+    local footerBezel = Art(skin, "rails", 22 / 256, 196 / 256, 32 / 128, 54 / 128)
+    footerBezel:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    footerBezel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    footerBezel:SetHeight(FOOTER_HEIGHT)
+
+    local side = Art(left, "rails", 0, 22 / 256, 64 / 128, 1)
+    side:SetAllPoints(left)
+
+    -- At the minimum frame height (195), 124 + 64 fixed pixels leave a 7-pixel middle.
+    -- Controls and speaker keep their dimensions; only a pixel-identical brass row stretches.
+    local controls = Art(column, "controls", 0, 60 / 64, 0, 124 / 256)
+    controls:SetPoint("TOPLEFT", column, "TOPLEFT", 0, 0)
+    controls:SetPoint("TOPRIGHT", column, "TOPRIGHT", 0, 0)
+    controls:SetHeight(124)
+    local grille = Art(column, "controls", 0, 60 / 64, 160 / 256, 224 / 256)
+    grille:SetPoint("BOTTOMLEFT", column, "BOTTOMLEFT", 0, 0)
+    grille:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
+    grille:SetHeight(64)
+    local middle = Art(column, "controls", 0, 60 / 64, 128 / 256, 132 / 256)
+    middle:SetPoint("TOPLEFT", controls, "BOTTOMLEFT", 0, 0)
+    middle:SetPoint("BOTTOMRIGHT", grille, "TOPRIGHT", 0, 0)
 
     local function Tooltip(control, text)
         control:SetScript("OnEnter", function(self)
@@ -400,12 +396,16 @@ local function CreateTVSkin()
         end)
     end
 
+    -- Copper rabbit ears are a separate transparent sprite, wholly above the top rail.
+    local antenna = Art(top, "antenna", 0, 1, 0, 1)
+    antenna:SetSize(104, 104)
+    antenna:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 10, 0)
+
     -- The model plate carries the name; its tooltip the maker plate text and the serial number.
     local badge = Draggable(CreateFrame("Frame", nil, top))
-    -- Shown a little larger than painted so that the name fits between the plate's rivets.
-    badge:SetSize(100, 29)
-    badge:SetPoint("CENTER", frame, "TOP", 0, 30)
-    Piece(badge, "plate"):SetAllPoints(badge)
+    badge:SetSize(146, 24)
+    badge:SetPoint("CENTER", top, "CENTER", 0, 0)
+    Art(badge, "badge", 0, 146 / 256, 0, 24 / 32):SetAllPoints(badge)
     local brand = badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     brand:SetPoint("CENTER", badge, "CENTER", 0, 0)
     brand:SetTextColor(0.25, 0.12, 0.025, 1)
@@ -423,52 +423,33 @@ local function CreateTVSkin()
     end)
     badge:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    local antenna = Piece(top, "antenna")
-    antenna:SetPoint("BOTTOMLEFT", frame, "TOP", -93, 46)
-
-    -- The title and footer strips become dark screen glass; the marker bands between them stay as they are.
-    local glassTop = skin:CreateTexture(nil, "ARTWORK")
-    glassTop:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-    glassTop:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-    glassTop:SetHeight(TITLE_HEIGHT)
-    glassTop:SetColorTexture(0.02, 0.03, 0.025, 1)
-    local glassBottom = skin:CreateTexture(nil, "ARTWORK")
-    glassBottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-    glassBottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-    glassBottom:SetHeight(FOOTER_HEIGHT)
-    glassBottom:SetColorTexture(0.02, 0.03, 0.025, 1)
-
     -- The screen without a picture, in dim phosphor so that it stays far from the marker green.
     local noSignal = skin:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     noSignal:SetPoint("CENTER", frame, "CENTER", 0, 0)
     noSignal:SetTextColor(PHOSPHOR[1], PHOSPHOR[2], PHOSPHOR[3], 0.55)
     noSignal:SetText("NO SIGNAL\nStart the Gazzik's TV app (ForeverTV).")
 
-    -- The painted knob in two pointer states avoids relying on texture rotation support in Interface 16001.
+    -- Two painted pointer states avoid relying on texture rotation support in Interface 16001.
     local tune = CreateFrame("Button", "ForeverTVTune", column)
-    tune:SetPoint("TOPLEFT", column, "TOPLEFT", 25, -47)
-    tune:SetSize(64, 64)
-    tvTuneTexture = tune:CreateTexture(nil, "OVERLAY")
-    tvTuneTexture:SetTexture(ART .. "switches")
-    tvTuneTexture:SetTexCoord(0, 0.5, 0, 0.5)
+    tune:SetPoint("TOPLEFT", column, "TOPLEFT", 6, -8)
+    tune:SetSize(48, 48)
+    tvTuneTexture = Art(tune, "switches", 0, 0.5, 0, 0.5)
     tvTuneTexture:SetAllPoints(tune)
     tune:SetScript("OnClick", function() SetPaused(not ForeverTVDB.paused) end)
     Tooltip(tune, "Play/Pause")
 
-    -- The lever painted under the knob.
     local power = CreateFrame("Button", "ForeverTVPower", column)
-    power:SetPoint("TOPLEFT", column, "TOPLEFT", 34, -112)
-    power:SetSize(48, 42)
+    power:SetPoint("TOPLEFT", column, "TOPLEFT", 6, -68)
+    power:SetSize(48, 48)
+    Art(power, "switches", 0, 0.5, 0.5, 1):SetAllPoints(power)
     power:SetScript("OnClick", function() frame:Hide() end)
     Tooltip(power, "Power off (/ftv to turn on)")
 
-    local crank = CreateFrame("Button", "ForeverTVResize", column)
-    crank:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 6, -6)
-    crank:SetSize(48, 48)
-    local crankTexture = crank:CreateTexture(nil, "OVERLAY")
-    crankTexture:SetTexture(ART .. "switches")
-    crankTexture:SetTexCoord(0.5, 1, 0.5, 1)
-    crankTexture:SetAllPoints(crank)
+    -- The crank is Codex's painting (ADR 0012), on the bottom right corner.
+    local crank = CreateFrame("Button", "ForeverTVResize", bottom)
+    crank:SetPoint("BOTTOMRIGHT", bottom, "BOTTOMRIGHT", 4, -6)
+    crank:SetSize(36, 36)
+    Art(crank, "switches", 0.5, 1, 0.5, 1):SetAllPoints(crank)
     crank:SetScript("OnMouseDown", StartSizing)
     crank:SetScript("OnMouseUp", StopSizing)
     Tooltip(crank, "Drag to resize")
@@ -477,12 +458,101 @@ local function CreateTVSkin()
         if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
     end)
 
-    -- The service hatch (ADR 0012). The latch on the column's left rim swings the whole control column open on its
-    -- right hinges: the front narrows towards them, then its back unfolds to the right. Behind it is the settings
-    -- board; its pull ring swings the board open on its left hinges, and behind that a rat runs in a wheel whose axle
-    -- drives the TV's dynamo. Neither door is saved, and the video, the markers and the state cell are never covered.
-    local HATCH_TIME = 0.3
-    local BOARD_LEFT, BOARD_TOP, BOARD_WIDTH, BOARD_HEIGHT = 6, 10, 102, 222
+    -- The speaker grille is the volume knob (ADR 0013): left click or wheel up is louder, right click or wheel down
+    -- quieter. A phosphor bar on the bottom bezel shows the step for a moment, like an old set's on-screen display.
+    local speaker = CreateFrame("Button", "ForeverTVVolume", column)
+    speaker:SetPoint("BOTTOMLEFT", column, "BOTTOMLEFT", 6, 4)
+    speaker:SetSize(48, 60)
+    speaker:SetHitRectInsets(4, 4, 4, 4)
+    speaker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    speaker:EnableMouseWheel(true)
+    crank:SetFrameLevel(speaker:GetFrameLevel() + 1)
+
+    local function SpeakerTip(self)
+        if ForeverTVDB.noTips then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Volume " .. CurrentVolume() .. " / " .. VOLUME_STEPS)
+        GameTooltip:AddLine("Left click or wheel up: louder", 1, 1, 1)
+        GameTooltip:AddLine("Right click or wheel down: quieter", 1, 1, 1)
+        GameTooltip:Show()
+    end
+    speaker:SetScript("OnEnter", SpeakerTip)
+    speaker:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    speaker:SetScript("OnHide", function(self)
+        if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+    end)
+    speaker:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            SetVolume(CurrentVolume() - 1)
+        else
+            SetVolume(CurrentVolume() + 1)
+        end
+    end)
+    speaker:SetScript("OnMouseWheel", function(_, delta)
+        if delta > 0 then
+            SetVolume(CurrentVolume() + 1)
+        else
+            SetVolume(CurrentVolume() - 1)
+        end
+    end)
+
+    local SEGMENT_WIDTH, SEGMENT_GAP = 5, 2
+    local osd = CreateFrame("Frame", "ForeverTVVolumeBar", skin)
+    osd:SetFrameLevel(frame:GetFrameLevel() + 11)
+    osd:SetPoint("CENTER", frame, "BOTTOM", 0, FOOTER_HEIGHT / 2)
+    osd:SetSize(34 + VOLUME_STEPS * (SEGMENT_WIDTH + SEGMENT_GAP), 12)
+    osd:Hide()
+    -- A strip of dark glass in the brass bezel, so that the phosphor reads.
+    local osdGlass = osd:CreateTexture(nil, "BACKGROUND")
+    osdGlass:SetPoint("TOPLEFT", osd, "TOPLEFT", -6, 3)
+    osdGlass:SetPoint("BOTTOMRIGHT", osd, "BOTTOMRIGHT", 4, -3)
+    osdGlass:SetColorTexture(0.02, 0.03, 0.025, 0.9)
+    local osdLabel = osd:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    osdLabel:SetPoint("LEFT", osd, "LEFT", 0, 0)
+    osdLabel:SetTextColor(PHOSPHOR[1], PHOSPHOR[2], PHOSPHOR[3], 0.9)
+    osdLabel:SetText("VOL")
+    local segments = {}
+    local index = 1
+    while index <= VOLUME_STEPS do
+        local segment = osd:CreateTexture(nil, "OVERLAY")
+        segment:SetSize(SEGMENT_WIDTH, 10)
+        segment:SetPoint("LEFT", osd, "LEFT", 34 + (index - 1) * (SEGMENT_WIDTH + SEGMENT_GAP), 0)
+        segments[index] = segment
+        index = index + 1
+    end
+    -- Lit segments are a softer phosphor than the screen text, below the marker green the casing never uses.
+    local LIT = { 0.3, 0.75, 0.45 }
+    local osdLeft = 0
+    local function Fade(self, elapsed)
+        osdLeft = osdLeft - elapsed
+        if osdLeft <= 0 then
+            self:SetScript("OnUpdate", nil)
+            self:Hide()
+        end
+    end
+
+    table.insert(volumeListeners, function(step, announce)
+        local lit = 1
+        while lit <= VOLUME_STEPS do
+            segments[lit]:SetColorTexture(LIT[1], LIT[2], LIT[3], lit <= step and 0.9 or 0.15)
+            lit = lit + 1
+        end
+        if announce then
+            osdLeft = 2
+            osd:SetScript("OnUpdate", Fade)
+            osd:Show()
+        end
+        if GameTooltip:GetOwner() == speaker then SpeakerTip(speaker) end
+    end)
+    ShowVolume(false)
+
+    -- The settings drawer (ADR 0014, with the board and the rat of ADR 0012). The latch on the column's outer rim slides
+    -- a drawer out of the column to the right; the settings board lies in it. The board's pull ring swings it open on
+    -- its right hinges, and under it a rat runs in a wheel whose axle drives the TV's dynamo. Nothing of it is saved,
+    -- and it never covers the frame: it lives wholly right of the casing.
+    local SLIDE_TIME = 0.3
+    local BOARD_WIDTH, BOARD_HEIGHT = 102, 222
+    local DRAWER_TOP, DRAWER_TUCK = 8, 3
     local TURN = 6.2831853
 
     local function Button(parent, name, x, y)
@@ -505,17 +575,23 @@ local function CreateTVSkin()
         end
     end
 
-    -- The column's inside: dark, with the board (or the rat's bay) at the top.
-    local interior = Panel()
-    interior:SetAllPoints(column)
-    interior:Hide()
-    local dark = interior:CreateTexture(nil, "BACKGROUND")
-    dark:SetAllPoints(interior)
-    dark:SetColorTexture(0.07, 0.045, 0.03, 1)
+    -- The drawer moves inside a slot on the casing's right edge that clips it, so that it seems to come out of the
+    -- column. The slot is two boards wide: the open board's back lies right of the drawer. Without clipping support
+    -- the drawer opens and shuts at once.
+    local slot = CreateFrame("Frame", "ForeverTVDrawerSlot", skin)
+    -- The column's painting ends 3 pixels before its edge; the slot starts there, so the drawer meets the brass.
+    slot:SetPoint("TOPLEFT", frame, "TOPRIGHT", COLUMN_WIDTH - DRAWER_TUCK, DRAWER_TOP)
+    slot:SetSize(2 * BOARD_WIDTH + DRAWER_TUCK, BOARD_HEIGHT)
+    local slides = slot.SetClipsChildren and true or false
+    if slides then slot:SetClipsChildren(true) end
+    slot:Hide()
+    local drawer = Draggable(CreateFrame("Frame", "ForeverTVDrawer", slot))
+    drawer:SetSize(BOARD_WIDTH, BOARD_HEIGHT)
+    -- Shut, it rests where it is shown open: the slot is hidden then, and it never lies over the frame.
+    drawer:SetPoint("TOPLEFT", slot, "TOPLEFT", DRAWER_TUCK, 0)
 
-    local bay = CreateFrame("Frame", "ForeverTVRatBay", interior)
-    bay:SetPoint("TOPLEFT", interior, "TOPLEFT", BOARD_LEFT, -BOARD_TOP)
-    bay:SetSize(BOARD_WIDTH, BOARD_HEIGHT)
+    local bay = CreateFrame("Frame", "ForeverTVRatBay", drawer)
+    bay:SetAllPoints(drawer)
     Piece(bay, "bay"):SetAllPoints(bay)
     local wheel = bay:CreateTexture(nil, "OVERLAY")
     wheel:SetTexture(ART .. "bits")
@@ -532,98 +608,56 @@ local function CreateTVSkin()
     Tooltip(ratFrame, "The rat that powers the TV. Click to motivate him.")
     bay:Hide()
 
-    local board = CreateFrame("Frame", nil, interior)
+    local board = CreateFrame("Frame", nil, drawer)
     -- Hinged on its right edge: it narrows towards the hinges while it swings.
-    board:SetPoint("TOPRIGHT", interior, "TOPLEFT", BOARD_LEFT + BOARD_WIDTH, -BOARD_TOP)
+    board:SetPoint("TOPRIGHT", drawer, "TOPLEFT", BOARD_WIDTH, 0)
     board:SetSize(BOARD_WIDTH, BOARD_HEIGHT)
     -- Above the rat's button too, which sits one level above the bay.
     board:SetFrameLevel(bay:GetFrameLevel() + 3)
     Piece(board, "board"):SetAllPoints(board)
     local boardParts = CreateFrame("Frame", nil, board)
     boardParts:SetAllPoints(board)
-
-    -- The front of the column while it swings, squeezed to its width, and the back that unfolds to its right.
-    local flap = CreateFrame("Frame", nil, skin)
-    flap:SetPoint("TOPRIGHT", column, "TOPRIGHT", 0, 0)
-    flap:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
-    flap:SetWidth(COLUMN_WIDTH)
-    flap:SetFrameLevel(column:GetFrameLevel() + 5)
-    local flapTop = Piece(flap, "columnTop")
-    flapTop:ClearAllPoints()
-    flapTop:SetPoint("TOPLEFT", flap, "TOPLEFT", 0, 0)
-    flapTop:SetPoint("TOPRIGHT", flap, "TOPRIGHT", 0, 0)
-    local flapBottom = Piece(flap, "columnBottom")
-    flapBottom:ClearAllPoints()
-    flapBottom:SetPoint("BOTTOMLEFT", flap, "BOTTOMLEFT", 0, 0)
-    flapBottom:SetPoint("BOTTOMRIGHT", flap, "BOTTOMRIGHT", 0, 0)
-    local flapMiddle = Piece(flap, "columnTile")
-    flapMiddle:ClearAllPoints()
-    flapMiddle:SetPoint("TOPLEFT", flapTop, "BOTTOMLEFT", 0, 0)
-    flapMiddle:SetPoint("BOTTOMRIGHT", flapBottom, "TOPRIGHT", 0, 0)
-    flap:Hide()
-    -- The open doors show their full backs to the right, outside the frame: the column's inside, and the board's
-    -- underside lying on it.
-    local hatchBack = CreateFrame("Button", nil, skin)
-    hatchBack:SetPoint("TOPLEFT", column, "TOPRIGHT", 0, 0)
-    hatchBack:SetPoint("BOTTOMLEFT", column, "BOTTOMRIGHT", 0, 0)
-    hatchBack:SetWidth(COLUMN_WIDTH)
-    hatchBack:SetFrameLevel(column:GetFrameLevel() + 5)
-    local backTop = Piece(hatchBack, "hatchBackTop")
-    backTop:ClearAllPoints()
-    backTop:SetPoint("TOPLEFT", hatchBack, "TOPLEFT", 0, 0)
-    backTop:SetPoint("TOPRIGHT", hatchBack, "TOPRIGHT", 0, 0)
-    local backBottom = Piece(hatchBack, "hatchBackBottom")
-    backBottom:ClearAllPoints()
-    backBottom:SetPoint("BOTTOMLEFT", hatchBack, "BOTTOMLEFT", 0, 0)
-    backBottom:SetPoint("BOTTOMRIGHT", hatchBack, "BOTTOMRIGHT", 0, 0)
-    local backMiddle = Piece(hatchBack, "hatchBackTile")
-    backMiddle:ClearAllPoints()
-    backMiddle:SetPoint("TOPLEFT", backTop, "BOTTOMLEFT", 0, 0)
-    backMiddle:SetPoint("BOTTOMRIGHT", backBottom, "TOPRIGHT", 0, 0)
-    hatchBack:Hide()
-    local boardBack = CreateFrame("Button", nil, skin)
-    boardBack:SetPoint("TOPLEFT", column, "TOPLEFT", BOARD_LEFT + BOARD_WIDTH, -BOARD_TOP)
+    -- The open board's underside, unfolding right of its hinges.
+    local boardBack = CreateFrame("Button", nil, drawer)
+    boardBack:SetPoint("TOPLEFT", drawer, "TOPLEFT", BOARD_WIDTH, 0)
     boardBack:SetSize(BOARD_WIDTH, BOARD_HEIGHT)
-    boardBack:SetFrameLevel(column:GetFrameLevel() + 7)
+    boardBack:SetFrameLevel(board:GetFrameLevel() + 2)
     Piece(boardBack, "boardBack"):SetAllPoints(boardBack)
     boardBack:Hide()
 
     local latch = Button(skin, "latch", 0, 0)
     latch:ClearAllPoints()
-    latch:SetPoint("TOPLEFT", column, "TOPLEFT", -8, -160)
+    latch:SetPoint("TOPLEFT", column, "TOPRIGHT", -9, -116)
     latch:SetFrameLevel(column:GetFrameLevel() + 8)
-    Tooltip(latch, "Service hatch (settings)")
+    Tooltip(latch, "Settings drawer")
 
-    local hatch = { open = false, t = HATCH_TIME }
-    local boardDoor = { open = false, t = HATCH_TIME }
-
-    -- f runs from 1 (shut) through 0 (edge on at the hinges) to -1 (the back fully open).
-    local function Fold(door, front, back, frontWidth, backWidth)
-        local p = door.t / HATCH_TIME
-        local f
-        if door.open then f = 1 - 2 * p else f = 2 * p - 1 end
-        front:SetWidth(math.max(1, frontWidth * f))
-        back:SetWidth(math.max(1, backWidth * -f))
-        return f, p >= 1
-    end
+    local hatch = { open = false, t = SLIDE_TIME }
+    local boardDoor = { open = false, t = SLIDE_TIME }
 
     local function HatchStep()
-        local f, done = Fold(hatch, flap, hatchBack, COLUMN_WIDTH, COLUMN_WIDTH)
-        if f > 0 then flap:Show() else flap:Hide() end
-        if f <= 0 then hatchBack:Show() else hatchBack:Hide() end
-        if done and not hatch.open then
-            flap:Hide()
-            hatchBack:Hide()
-            interior:Hide()
-            column:Show()
+        local p = hatch.t / SLIDE_TIME
+        local out = p
+        if not hatch.open then out = 1 - p end
+        out = out * out * (3 - 2 * out)
+        drawer:ClearAllPoints()
+        drawer:SetPoint("TOPLEFT", slot, "TOPLEFT", DRAWER_TUCK - BOARD_WIDTH * (1 - out), 0)
+        if p >= 1 and not hatch.open then
+            slot:Hide()
+            drawer:ClearAllPoints()
+            drawer:SetPoint("TOPLEFT", slot, "TOPLEFT", DRAWER_TUCK, 0)
         end
     end
 
+    -- f runs from 1 (shut) through 0 (edge on at the hinges) to -1 (the back fully open).
     local function BoardStep()
-        local f, done = Fold(boardDoor, board, boardBack, BOARD_WIDTH, BOARD_WIDTH)
+        local p = boardDoor.t / SLIDE_TIME
+        local f
+        if boardDoor.open then f = 1 - 2 * p else f = 2 * p - 1 end
+        board:SetWidth(math.max(1, BOARD_WIDTH * f))
+        boardBack:SetWidth(math.max(1, BOARD_WIDTH * -f))
         if f > 0 then board:Show() else board:Hide() end
         if f <= 0 then boardBack:Show() else boardBack:Hide() end
-        if done then
+        if p >= 1 then
             if boardDoor.open then boardParts:Hide() else boardParts:Show() end
             if not boardDoor.open then bay:Hide() end
         else
@@ -638,7 +672,7 @@ local function CreateTVSkin()
         if not instant then Click() end
         GameTooltip:Hide()
         bay:Show()
-        if instant then boardDoor.t = HATCH_TIME else boardDoor.t = 0 end
+        if instant then boardDoor.t = SLIDE_TIME else boardDoor.t = 0 end
         BoardStep()
     end
 
@@ -655,14 +689,12 @@ local function CreateTVSkin()
             Sprite(latch.texture, "latch")
         end
         latch.texture:SetAllPoints(latch)
-        column:Hide()
-        interior:Show()
-        if instant then hatch.t = HATCH_TIME else hatch.t = 0 end
+        slot:Show()
+        if instant or not slides then hatch.t = SLIDE_TIME else hatch.t = 0 end
         HatchStep()
     end
 
     latch:SetScript("OnClick", function() OpenHatch(not hatch.open) end)
-    hatchBack:SetScript("OnClick", function() OpenHatch(false) end)
     boardBack:SetScript("OnClick", function() OpenBoard(false) end)
 
     -- The rat: he runs while the TV plays, sits and cleans his whiskers while it is paused, and sleeps while you are
@@ -695,14 +727,14 @@ local function CreateTVSkin()
     end
     ratFrame:SetScript("OnClick", function() ratState.sprint = 3 end)
 
-    local driver = CreateFrame("Frame", nil, interior)
+    local driver = CreateFrame("Frame", nil, slot)
     driver:SetScript("OnUpdate", function(_, elapsed)
-        if hatch.t < HATCH_TIME then
-            hatch.t = math.min(HATCH_TIME, hatch.t + elapsed)
+        if hatch.t < SLIDE_TIME then
+            hatch.t = math.min(SLIDE_TIME, hatch.t + elapsed)
             HatchStep()
         end
-        if boardDoor.t < HATCH_TIME then
-            boardDoor.t = math.min(HATCH_TIME, boardDoor.t + elapsed)
+        if boardDoor.t < SLIDE_TIME then
+            boardDoor.t = math.min(SLIDE_TIME, boardDoor.t + elapsed)
             BoardStep()
         end
         if bay:IsShown() then RatStep(elapsed) end
@@ -812,7 +844,7 @@ local function CreateTVSkin()
     ring:SetScript("OnClick", function() OpenBoard(true) end)
     Tooltip(ring, "Pull to open the board")
 
-    interior:SetScript("OnShow", function()
+    slot:SetScript("OnShow", function()
         ShowSwitches()
         ShowJumper()
     end)
@@ -834,8 +866,6 @@ local function CreateTVSkin()
     skin.OpenBoard = OpenBoard
     skin.ShowJumper = ShowJumper
 
-    frame:SetScript("OnSizeChanged", Layout)
-    Layout()
     return skin
 end
 
@@ -880,6 +910,7 @@ local function Restore()
     end
     Refresh()
     ShowPlayState()
+    ShowVolume(false)
     ApplySkin()
     if db.shown then frame:Show() end
 end
@@ -911,7 +942,18 @@ end)
 SLASH_FOREVERTV1 = "/ftv"
 SlashCmdList["FOREVERTV"] = function(message)
     local command = string.lower(message or "")
-    if command == "pause" then
+    local _, _, volume = string.find(command, "^vol%s*(.*)$")
+    if volume then
+        if volume == "+" then
+            SetVolume(CurrentVolume() + 1)
+        elseif volume == "-" then
+            SetVolume(CurrentVolume() - 1)
+        elseif tonumber(volume) then
+            SetVolume(math.floor(tonumber(volume)))
+        end
+        DEFAULT_CHAT_FRAME:AddMessage(TITLE .. ": volume " .. CurrentVolume() .. " / " .. VOLUME_STEPS
+            .. " (/ftv vol 0-" .. VOLUME_STEPS .. ", + or -)")
+    elseif command == "pause" then
         SetPaused(true)
     elseif command == "play" then
         SetPaused(false)

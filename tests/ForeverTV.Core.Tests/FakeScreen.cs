@@ -36,6 +36,11 @@ public sealed class FakeScreen(int width, int height) : IRegionCapture
     public void PaintPlayState(VideoRect rect, bool playing) =>
         PaintBox(rect.X + MarkerDetector.MarkerWidth, rect.Y - MarkerDetector.MarkerHeight, MarkerDetector.CellSize, playing ? G : C);
 
+    /// <summary>Paints the addon's volume cell, the second cell right of the top-left marker.</summary>
+    public void PaintVolume(VideoRect rect, int step) =>
+        PaintBox(rect.X + MarkerDetector.MarkerWidth + MarkerDetector.CellSize, rect.Y - MarkerDetector.MarkerHeight, MarkerDetector.CellSize,
+            ((byte)MarkerDetector.VolumeRed(step), (byte)0, (byte)0));
+
     public void PaintMarker(int x, int y, (byte R, byte G, byte B) a, (byte R, byte G, byte B) b, (byte R, byte G, byte B) c)
     {
         var cell = MarkerDetector.CellSize;
