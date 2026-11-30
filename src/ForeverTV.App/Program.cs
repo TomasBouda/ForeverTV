@@ -286,10 +286,12 @@ internal static class Program
                 // The volume the addon asks for (ADR 0013); an addon without the volume cell leaves YouTube's own volume.
                 if (result.Rect is not null && result.Volume is { } step && step != appliedVolume)
                 {
+                    // The first reading after start or login only applies the saved volume; a change shows the VOL bar.
+                    var show = appliedVolume is not null;
                     appliedVolume = step;
                     var volume = step * 100 / MarkerDetector.VolumeSteps;
                     Report($"Volume {volume} % (addon)");
-                    Post(() => overlay.SetVolume(volume));
+                    Post(() => overlay.SetVolume(volume, show));
                 }
 
                 // Shown whenever the TV is on the screen, not only while WoW is active (ADR 0008). Out of focus the window

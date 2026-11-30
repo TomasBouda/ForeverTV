@@ -11,14 +11,16 @@
   switches, a SIZE jumper (S, M, L picture) and a RESET pad.
 - Under the settings board lives the rat that powers the TV. He runs while it plays; click him to make him sprint.
 - Volume on the speaker grille: left click or wheel up is louder, right click or wheel down quieter, with a
-  `VOL` bar on the casing footer. `/ftv vol 0-10` works in the plain frame too.
+  `VOL` bar over the video. The plain frame has a Vol button; `/ftv vol 0-10` works everywhere.
+- `/ftv reset` puts the TV back to its default size in the middle of the screen; the RESET pad does the same.
 
 ### Changes
 - The addon, the tray app, its windows and notifications and the browser extension are called Gazzik's TV.
   `/ftv`, the addon folder, saved settings and the app's data folder stay the same.
 
 ### Bug fixes
-- None.
+- The frame can no longer be resized past the screen; a frame saved too large is cut down at login, so its resize
+  corner is reachable again.
 
 ## 0.1.0 — 2026-11-15
 

@@ -130,11 +130,15 @@ internal sealed class OverlayForm : Form
         if (_pageReady && _view?.CoreWebView2 is { } core) _ = core.ExecuteScriptAsync(muted ? "command('mute')" : "command('unMute')");
     }
 
-    /// <summary>The YouTube player volume, 0 to 100. Kept across videos; the page applies it whenever it sends play or pause.</summary>
-    public void SetVolume(int volume)
+    /// <summary>
+    /// The YouTube player volume, 0 to 100. Kept across videos; the page applies it whenever it sends play or pause.
+    /// With <paramref name="show"/> the page shows the VOL bar over the video for 2 s.
+    /// </summary>
+    public void SetVolume(int volume, bool show)
     {
         _volume = Math.Clamp(volume, 0, 100);
-        if (_pageReady && _view?.CoreWebView2 is { } core) _ = core.ExecuteScriptAsync($"setVolume({_volume})");
+        if (_pageReady && _view?.CoreWebView2 is { } core)
+            _ = core.ExecuteScriptAsync($"setVolume({_volume}, {(show ? "true" : "false")})");
     }
 
     private void LoadCurrent()
@@ -142,7 +146,7 @@ internal sealed class OverlayForm : Form
         if (!_pageReady || _current is null || _view?.CoreWebView2 is not { } core) return;
         var url = _current.EmbedUrl(Origin, _muted);
         Status?.Invoke($"Loading video {_current.VideoId} at {_current.StartSeconds} s");
-        if (_volume is { } volume) _ = core.ExecuteScriptAsync($"setVolume({volume})");
+        if (_volume is { } volume) _ = core.ExecuteScriptAsync($"setVolume({volume}, false)");
         _ = core.ExecuteScriptAsync($"loadVideo({JsonSerializer.Serialize(url)}, {(_playing ? "true" : "false")})");
     }
 
@@ -286,9 +290,15 @@ internal sealed class OverlayForm : Form
     private const string PlayerPage = """
         <!DOCTYPE html>
         <html><head><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin">
-        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>
+        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}
+        #osd{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);display:none;align-items:center;gap:4px;
+          padding:6px 10px;background:rgba(3,8,5,.82);border-radius:4px;pointer-events:none;
+          font:bold 15px Consolas,monospace;color:#38ff7a;text-shadow:0 0 6px rgba(56,255,122,.7)}
+        #osd i{width:9px;height:16px;background:rgba(77,191,115,.18)}
+        #osd i.on{background:#4dbf73;box-shadow:0 0 5px rgba(77,191,115,.8)}</style>
         </head><body>
         <iframe id="player" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <div id="osd">VOL&nbsp;<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <script>
         let wanted = true, wantedVolume = null, lastState = null, lastTitle = null;
         const player = document.getElementById('player');
@@ -302,7 +312,17 @@ internal sealed class OverlayForm : Form
         }
         function sendForAWhile() { [0, 500, 1500, 3000].forEach(delay => setTimeout(send, delay)); }
         function setPlaying(playing) { wanted = playing; sendForAWhile(); }
-        function setVolume(volume) { wantedVolume = volume; sendForAWhile(); }
+        // The VOL bar of an old set's on-screen display: ten segments over the video for 2 s (ADR 0013).
+        const osd = document.getElementById('osd');
+        let osdTimer = null;
+        function showVolume(volume) {
+          const lit = Math.round(volume / 10);
+          osd.querySelectorAll('i').forEach((segment, index) => segment.className = index < lit ? 'on' : '');
+          osd.style.display = 'flex';
+          clearTimeout(osdTimer);
+          osdTimer = setTimeout(() => osd.style.display = 'none', 2000);
+        }
+        function setVolume(volume, show) { wantedVolume = volume; sendForAWhile(); if (show) showVolume(volume); }
         function loadVideo(url, playing) { wanted = playing; lastState = null; lastTitle = null; player.src = url; }
         // Report state, title and errors to the app, so the log shows whether commands arrived.
         const names = { '-1': 'unstarted', '0': 'ended', '1': 'playing', '2': 'paused', '3': 'buffering', '5': 'cued' };

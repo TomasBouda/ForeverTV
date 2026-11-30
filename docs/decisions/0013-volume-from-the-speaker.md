@@ -14,10 +14,12 @@ PixelBridge is worth it.
 
 - **Control.** The painted speaker grille on the control column is a button: left click or wheel up is one step
   louder, right click or wheel down one step quieter. There are 10 steps, 0 is silent. `/ftv vol 0-10`, `/ftv vol +`
-  and `/ftv vol -` do the same, also in the plain frame. The step is saved in `ForeverTVDB.volume`.
-- **Feedback.** A phosphor bar `VOL` with ten segments shows on the footer bezel, on a dark glass backing, for 2 s after a change, like an
-  old set's on-screen display, and the speaker's tooltip says `Volume n / 10`. The lit segments are a softer phosphor
-  that stays below the marker green.
+  and `/ftv vol -` do the same. The plain frame has a `Vol n` button left of Play with the same clicks and wheel
+  (Tomáš, 2026-11-30). The step is saved in `ForeverTVDB.volume`.
+- **Feedback.** The app shows a phosphor bar `VOL` with ten segments over the video for 2 s after a change, like an
+  old set's on-screen display; the first reading after the app starts only applies the volume. The speaker's tooltip
+  says `Volume n / 10`. (First drawn by the addon on the casing; Tomáš, 2026-11-30: "put it into the video". The app
+  window is not in the screen capture, so the bar never disturbs the markers.)
 - **Transport.** A second 6 x 6 cell right of the play state cell, in the same top band: pure red `55 + 20 * step`,
   green and blue zero. Green and blue stay low, so it is never one of the marker hues and cannot form a marker. The
   app reads it from the same capture as the play state (`MarkerDetector.ReadVolume`, tolerance 10 per channel) and

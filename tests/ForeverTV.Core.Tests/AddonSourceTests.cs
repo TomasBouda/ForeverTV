@@ -123,7 +123,7 @@ public class AddonSourceTests
             assert(ForeverTVFrame:IsShown() and ForeverTVDB.paused)
             local play, grip, state
             for _, object in ipairs(Objects) do
-                if object.template == "UIPanelButtonTemplate" then play = object end
+                if object.template == "UIPanelButtonTemplate" and not play then play = object end
                 if object.scripts.OnMouseDown and not grip then grip = object end
                 if object.kind == "Texture" and object.parent.width == 6 and object.parent.height == 6 and not state then
                     state = object
@@ -234,7 +234,7 @@ public class AddonSourceTests
             end
             local count = 0
             for _, object in ipairs(plain) do count = count + 1 end
-            assert(count == 6)
+            assert(count == 7)
             for _, object in ipairs(plain) do assert(object:IsShown()) end
             Combat = true
             local geometry = OriginalGeometry()
@@ -355,7 +355,7 @@ public class AddonSourceTests
             """);
     }
     [Fact]
-    public void Speaker_sets_the_volume_cell_and_shows_the_bar()
+    public void Speaker_sets_the_volume_cell()
     {
         var script = RunAddon("{ skin = 'tv', shown = true }");
         script.DoString("""
@@ -375,7 +375,6 @@ public class AddonSourceTests
             assert(ForeverTVDB.volume == 9 and holder:IsShown())
             assert(math.abs(texture.colours[1][1] * 255 - (55 + 20 * 9)) < 0.001)
             assert(texture.colours[1][2] == 0 and texture.colours[1][3] == 0)
-            assert(ForeverTVVolumeBar:IsShown(), "the bar shows the change")
             ForeverTVVolume.scripts.OnMouseWheel(ForeverTVVolume, 1)
             ForeverTVVolume.scripts.OnClick(ForeverTVVolume, "LeftButton")
             assert(ForeverTVDB.volume == 10, "capped at full volume")
@@ -386,8 +385,25 @@ public class AddonSourceTests
             SlashCmdList.FOREVERTV("vol 4")
             ForeverTVVolume.scripts.OnEnter(ForeverTVVolume)
             assert(GameTooltip.text == "Volume 4 / 10")
-            ForeverTVVolumeBar.scripts.OnUpdate(ForeverTVVolumeBar, 2.5)
-            assert(not ForeverTVVolumeBar:IsShown() and ForeverTVVolumeBar.scripts.OnUpdate == nil)
+            SlashCmdList.FOREVERTV("vol 6")
+            assert(GameTooltip.text == "Volume 6 / 10", "the open tooltip follows the change")
+            assert(ForeverTVVolumeBar == nil, "the VOL bar is drawn by the app in the video")
+            """);
+    }
+
+    [Fact]
+    public void The_plain_frame_has_a_volume_button()
+    {
+        var script = RunAddon("{ shown = true }");
+        script.DoString("""
+            local button = ForeverTVPlainVolume
+            assert(button:IsShown() and button.text == "Vol 10")
+            button.scripts.OnClick(button, "RightButton")
+            assert(ForeverTVDB.volume == 9 and button.text == "Vol 9")
+            button.scripts.OnMouseWheel(button, 1)
+            assert(ForeverTVDB.volume == 10)
+            SlashCmdList.FOREVERTV("tv")
+            assert(not button:IsShown(), "the casing uses its speaker")
             """);
     }
 
@@ -402,6 +418,21 @@ public class AddonSourceTests
                     and object.colours[1][1] * 255 > 114 and object.colours[1][1] * 255 < 116 then found = object end
             end
             assert(found and found.parent:IsShown())
+            """);
+    }
+
+    [Fact]
+    public void An_oversized_frame_is_cut_to_the_screen_and_reset_restores_the_default()
+    {
+        // A player dragged the frame past the screen and could not reach the crank any more (Discord, 2026-11-29).
+        var script = RunAddon("{ shown = true, left = -400, top = 2000, width = 5000, height = 4000 }");
+        script.DoString("""
+            assert(ForeverTVFrame.width == 1920 - 120 and ForeverTVFrame.height == 1080 - 160, "cut to the screen")
+            assert(ForeverTVFrame.maximum[1] == 1800 and ForeverTVFrame.maximum[2] == 920, "the crank stops there")
+            SlashCmdList.FOREVERTV("reset")
+            assert(ForeverTVFrame.width == 652 and ForeverTVFrame.height == 420, "default size")
+            assert(ForeverTVDB.width == 652 and ForeverTVDB.height == 420, "saved")
+            assert(ForeverTVFrame:IsShown(), "reset does not hide the TV")
             """);
     }
 

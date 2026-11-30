@@ -15,6 +15,7 @@ local DEFAULT_VIDEO_WIDTH, DEFAULT_VIDEO_HEIGHT = 640, 360
 local MAGENTA, GREEN, CYAN = { 1, 0, 1 }, { 0, 1, 0 }, { 0, 1, 1 }
 
 local PLAY_BUTTON_WIDTH = 64
+local VOLUME_BUTTON_WIDTH = 64
 
 -- Gazzik's line (ADR 0011): the TV is a Gazzik Telecom device. Its name sits on the model plate of the casing.
 local TITLE = "Gazzik's TV"
@@ -36,7 +37,7 @@ background:SetColorTexture(0.08, 0.08, 0.1, 1)
 
 local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 title:SetPoint("LEFT", frame, "TOPLEFT", 8, -TITLE_HEIGHT / 2)
-title:SetPoint("RIGHT", frame, "TOPRIGHT", -(TITLE_HEIGHT + PLAY_BUTTON_WIDTH + 8), -TITLE_HEIGHT / 2)
+title:SetPoint("RIGHT", frame, "TOPRIGHT", -(TITLE_HEIGHT + PLAY_BUTTON_WIDTH + VOLUME_BUTTON_WIDTH + 12), -TITLE_HEIGHT / 2)
 title:SetJustifyH("LEFT")
 
 local closeButton = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
@@ -47,6 +48,13 @@ closeButton:SetSize(TITLE_HEIGHT, TITLE_HEIGHT)
 local playButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 playButton:SetSize(PLAY_BUTTON_WIDTH, TITLE_HEIGHT - 6)
 playButton:SetPoint("RIGHT", closeButton, "LEFT", -4, 0)
+
+-- Volume in the plain frame (ADR 0013); the casing has its speaker instead.
+local volumeButton = CreateFrame("Button", "ForeverTVPlainVolume", frame, "UIPanelButtonTemplate")
+volumeButton:SetSize(VOLUME_BUTTON_WIDTH, TITLE_HEIGHT - 6)
+volumeButton:SetPoint("RIGHT", playButton, "LEFT", -4, 0)
+volumeButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+volumeButton:EnableMouseWheel(true)
 
 local footer = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 footer:SetPoint("LEFT", frame, "BOTTOMLEFT", 8, FOOTER_HEIGHT / 2)
@@ -78,6 +86,30 @@ local function SavePlace()
     frame:SetSize(width, height)
     ForeverTVDB.left, ForeverTVDB.top = left, top
     ForeverTVDB.width, ForeverTVDB.height = width, height
+end
+
+local function DefaultSize()
+    return DEFAULT_VIDEO_WIDTH + 2 * BAND, DEFAULT_VIDEO_HEIGHT + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND
+end
+
+-- The frame never grows past the screen: one UI unit is one physical pixel, and the casing, the antenna and the drawer
+-- need room around it. A saved size from before this limit is cut down on login, so the crank is always reachable.
+local SCREEN_ROOM_X, SCREEN_ROOM_Y = 120, 160
+
+local function MaxSize()
+    local width, height = GetPhysicalScreenSize()
+    if not width or width <= 0 or not height or height <= 0 then return nil end
+    return width - SCREEN_ROOM_X, height - SCREEN_ROOM_Y
+end
+
+-- Default size in the middle of the screen: the RESET pad and /ftv reset.
+local function ResetPlace()
+    frame.moving, frame.sizing = false, false
+    frame:StopMovingOrSizing()
+    frame:SetSize(DefaultSize())
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    SavePlace()
 end
 
 local function StopMoving()
@@ -214,7 +246,7 @@ local volumeCell = volumeHolder:CreateTexture(nil, "OVERLAY")
 volumeCell:SetAllPoints(volumeHolder)
 volumeHolder:Hide()
 
--- The casing listens here to move its volume bar; announce says the change came from the player, not a reload.
+-- The casing listens here to refresh the speaker; announce says the change came from the player, not a reload.
 local volumeListeners = {}
 
 local function CurrentVolume()
@@ -237,6 +269,40 @@ local function SetVolume(step)
     ForeverTVDB.volume = step
     ShowVolume(true)
 end
+
+local function VolumeTip(self)
+    if ForeverTVDB.noTips then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Volume " .. CurrentVolume() .. " / " .. VOLUME_STEPS)
+    GameTooltip:AddLine("Left click or wheel up: louder", 1, 1, 1)
+    GameTooltip:AddLine("Right click or wheel down: quieter", 1, 1, 1)
+    GameTooltip:Show()
+end
+
+local function VolumeClick(_, button)
+    if button == "RightButton" then
+        SetVolume(CurrentVolume() - 1)
+    else
+        SetVolume(CurrentVolume() + 1)
+    end
+end
+
+local function VolumeWheel(_, delta)
+    if delta > 0 then
+        SetVolume(CurrentVolume() + 1)
+    else
+        SetVolume(CurrentVolume() - 1)
+    end
+end
+
+volumeButton:SetScript("OnClick", VolumeClick)
+volumeButton:SetScript("OnMouseWheel", VolumeWheel)
+volumeButton:SetScript("OnEnter", VolumeTip)
+volumeButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+table.insert(volumeListeners, function(step)
+    volumeButton:SetText("Vol " .. step)
+    if GameTooltip:GetOwner() == volumeButton then VolumeTip(volumeButton) end
+end)
 
 playButton:SetScript("OnClick", function()
     SetPaused(not ForeverTVDB.paused)
@@ -399,7 +465,8 @@ local function CreateTVSkin()
     -- Copper rabbit ears are a separate transparent sprite, wholly above the top rail.
     local antenna = Art(top, "antenna", 0, 1, 0, 1)
     antenna:SetSize(104, 104)
-    antenna:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 10, 0)
+    -- Sunk into the rail: the painted dome ends 3 px above the texture bottom and the rail art starts below its top.
+    antenna:SetPoint("BOTTOMLEFT", top, "TOPLEFT", 10, -8)
 
     -- The model plate carries the name; its tooltip the maker plate text and the serial number.
     local badge = Draggable(CreateFrame("Frame", nil, top))
@@ -496,52 +563,8 @@ local function CreateTVSkin()
         end
     end)
 
-    local SEGMENT_WIDTH, SEGMENT_GAP = 5, 2
-    local osd = CreateFrame("Frame", "ForeverTVVolumeBar", skin)
-    osd:SetFrameLevel(frame:GetFrameLevel() + 11)
-    osd:SetPoint("CENTER", frame, "BOTTOM", 0, FOOTER_HEIGHT / 2)
-    osd:SetSize(34 + VOLUME_STEPS * (SEGMENT_WIDTH + SEGMENT_GAP), 12)
-    osd:Hide()
-    -- A strip of dark glass in the brass bezel, so that the phosphor reads.
-    local osdGlass = osd:CreateTexture(nil, "BACKGROUND")
-    osdGlass:SetPoint("TOPLEFT", osd, "TOPLEFT", -6, 3)
-    osdGlass:SetPoint("BOTTOMRIGHT", osd, "BOTTOMRIGHT", 4, -3)
-    osdGlass:SetColorTexture(0.02, 0.03, 0.025, 0.9)
-    local osdLabel = osd:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    osdLabel:SetPoint("LEFT", osd, "LEFT", 0, 0)
-    osdLabel:SetTextColor(PHOSPHOR[1], PHOSPHOR[2], PHOSPHOR[3], 0.9)
-    osdLabel:SetText("VOL")
-    local segments = {}
-    local index = 1
-    while index <= VOLUME_STEPS do
-        local segment = osd:CreateTexture(nil, "OVERLAY")
-        segment:SetSize(SEGMENT_WIDTH, 10)
-        segment:SetPoint("LEFT", osd, "LEFT", 34 + (index - 1) * (SEGMENT_WIDTH + SEGMENT_GAP), 0)
-        segments[index] = segment
-        index = index + 1
-    end
-    -- Lit segments are a softer phosphor than the screen text, below the marker green the casing never uses.
-    local LIT = { 0.3, 0.75, 0.45 }
-    local osdLeft = 0
-    local function Fade(self, elapsed)
-        osdLeft = osdLeft - elapsed
-        if osdLeft <= 0 then
-            self:SetScript("OnUpdate", nil)
-            self:Hide()
-        end
-    end
-
-    table.insert(volumeListeners, function(step, announce)
-        local lit = 1
-        while lit <= VOLUME_STEPS do
-            segments[lit]:SetColorTexture(LIT[1], LIT[2], LIT[3], lit <= step and 0.9 or 0.15)
-            lit = lit + 1
-        end
-        if announce then
-            osdLeft = 2
-            osd:SetScript("OnUpdate", Fade)
-            osd:Show()
-        end
+    -- The app shows the VOL bar in the video (ADR 0013); the casing keeps the speaker's tooltip current.
+    table.insert(volumeListeners, function()
         if GameTooltip:GetOwner() == speaker then SpeakerTip(speaker) end
     end)
     ShowVolume(false)
@@ -826,18 +849,17 @@ local function CreateTVSkin()
         Label(boardParts, size[1], 39 + (index - 1) * 12, 126)
     end
 
-    -- The RESET pad puts the TV back in the middle of the screen.
+    -- The RESET pad puts the TV back to its default size in the middle of the screen.
     local pad = Button(boardParts, "pad", 40, 170)
     pad:SetScript("OnMouseDown", function() Sprite(pad.texture, "padDown"); pad.texture:SetAllPoints(pad) end)
     pad:SetScript("OnMouseUp", function() Sprite(pad.texture, "pad"); pad.texture:SetAllPoints(pad) end)
     pad:SetScript("OnClick", function()
         if Locked() then return end
         Click()
-        frame:ClearAllPoints()
-        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-        SavePlace()
+        ResetPlace()
+        ShowJumper()
     end)
-    Tooltip(pad, "RESET: back to the middle of the screen")
+    Tooltip(pad, "RESET: default size, back to the middle of the screen")
     Label(boardParts, "RESET", 51, 194)
 
     local ring = Button(boardParts, "ring", 0, 74)
@@ -877,6 +899,7 @@ ApplySkin = function()
     if ForeverTVDB.skin == "tv" then
         title:Hide()
         playButton:Hide()
+        volumeButton:Hide()
         closeButton:Hide()
         footer:Hide()
         grip:Hide()
@@ -886,6 +909,7 @@ ApplySkin = function()
         tvSkin:Hide()
         title:Show()
         playButton:Show()
+        volumeButton:Show()
         closeButton:Show()
         footer:Show()
         grip:Show()
@@ -897,10 +921,17 @@ local function Restore()
     ForeverTVDB = ForeverTVDB or {}
     local db = ForeverTVDB
     ApplyScale()
-    frame:SetSize(db.width or (DEFAULT_VIDEO_WIDTH + 2 * BAND),
-        db.height or (DEFAULT_VIDEO_HEIGHT + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND))
+    local defaultWidth, defaultHeight = DefaultSize()
+    local width, height = db.width or defaultWidth, db.height or defaultHeight
+    local maxWidth, maxHeight = MaxSize()
+    if maxWidth then
+        if width > maxWidth then width = maxWidth end
+        if height > maxHeight then height = maxHeight end
+    end
+    frame:SetSize(width, height)
     if frame.SetResizeBounds then
-        frame:SetResizeBounds(MIN_VIDEO_WIDTH + 2 * BAND, MIN_VIDEO_HEIGHT + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND)
+        frame:SetResizeBounds(MIN_VIDEO_WIDTH + 2 * BAND, MIN_VIDEO_HEIGHT + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND,
+            maxWidth, maxHeight)
     end
     frame:ClearAllPoints()
     if db.left and db.top then
@@ -953,6 +984,9 @@ SlashCmdList["FOREVERTV"] = function(message)
         end
         DEFAULT_CHAT_FRAME:AddMessage(TITLE .. ": volume " .. CurrentVolume() .. " / " .. VOLUME_STEPS
             .. " (/ftv vol 0-" .. VOLUME_STEPS .. ", + or -)")
+    elseif command == "reset" then
+        ResetPlace()
+        DEFAULT_CHAT_FRAME:AddMessage(TITLE .. ": default size, back in the middle of the screen.")
     elseif command == "pause" then
         SetPaused(true)
     elseif command == "play" then

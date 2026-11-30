@@ -46,7 +46,10 @@ function methods:GetFrameLevel() return self.level or 1 end
 function methods:SetFrameStrata(strata) self.strata = strata end
 function methods:SetMovable(value) self.movable = value end
 function methods:SetResizable(value) self.resizable = value end
-function methods:SetResizeBounds(width, height) self.minimum = { width, height } end
+function methods:SetResizeBounds(width, height, maxWidth, maxHeight)
+    self.minimum = { width, height }
+    self.maximum = { maxWidth, maxHeight }
+end
 function methods:SetClampedToScreen(value) self.clamped = value end
 function methods:EnableMouse(value) self.mouse = value end
 function methods:EnableMouseWheel(value) self.wheel = value end
