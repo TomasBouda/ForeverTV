@@ -372,6 +372,8 @@ public class AddonSourceTests
             assert(holder and not holder:IsShown(), "no volume cell until the player sets one")
             local texture
             for _, object in ipairs(Objects) do if object.parent == holder then texture = object end end
+            local speaker = Bounds(ForeverTVVolume)
+            assert(speaker.width == 60 and speaker.height == ForeverTVFrame.height - 150, "the whole lower column")
             ForeverTVVolume.scripts.OnClick(ForeverTVVolume, "RightButton")
             assert(ForeverTVDB.volume == 9 and holder:IsShown())
             assert(math.abs(texture.colours[1][1] * 255 - (55 + 20 * 9)) < 0.001)

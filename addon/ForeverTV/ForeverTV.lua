@@ -540,11 +540,23 @@ local function CreateTVSkin()
     end)
 
     -- The speaker grille is the volume knob (ADR 0013): left click or wheel up is louder, right click or wheel down
-    -- quieter. A phosphor bar on the bottom bezel shows the step for a moment, like an old set's on-screen display.
+    -- quieter; the app shows the step over the video. The button is the whole lower column, from below the drawer's
+    -- latch down to the bottom rail (at least 50 px), and glows faintly under the mouse.
+    local SPEAKER_TOP = 150
     local speaker = CreateFrame("Button", "ForeverTVVolume", column)
-    speaker:SetPoint("BOTTOMLEFT", column, "BOTTOMLEFT", 6, 4)
-    speaker:SetSize(48, 60)
-    speaker:SetHitRectInsets(4, 4, 4, 4)
+    speaker:SetPoint("BOTTOMLEFT", column, "BOTTOMLEFT", 0, 0)
+    speaker:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
+    local function SpeakerHeight()
+        local height = (frame:GetHeight() or 0) - SPEAKER_TOP
+        if height < 50 then height = 50 end
+        speaker:SetHeight(height)
+    end
+    SpeakerHeight()
+    frame:SetScript("OnSizeChanged", SpeakerHeight)
+    local speakerGlow = speaker:CreateTexture(nil, "HIGHLIGHT")
+    speakerGlow:SetPoint("TOPLEFT", speaker, "TOPLEFT", 4, -2)
+    speakerGlow:SetPoint("BOTTOMRIGHT", speaker, "BOTTOMRIGHT", -6, 2)
+    speakerGlow:SetColorTexture(1, 0.85, 0.45, 0.12)
     speaker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     speaker:EnableMouseWheel(true)
     crank:SetFrameLevel(speaker:GetFrameLevel() + 1)
