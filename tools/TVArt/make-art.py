@@ -120,10 +120,26 @@ def build():
     crank = crank.convert("RGBA")
     switches.alpha_composite(crank, (64 + (64 - crank.width) // 2, 64 + (64 - crank.height) // 2))
 
+    # The volume knob (ADR 0013): the TUNE knob with a copper dial, baked at the 11 volume steps so that the pointer
+    # turns from 7:30 (0) to 4:30 (10) without texture rotation. Cell n of the 4 x 3 grid is step n.
+    knob = switch_master.crop((60, 60, 560, 560))
+    pixels = knob.load()
+    for y in range(knob.height):
+        for x in range(knob.width):
+            if (x - 250) ** 2 + (y - 250) ** 2 < 165 ** 2:
+                r, g, b, a = pixels[x, y]
+                pixels[x, y] = (min(255, int(r * 1.02)), int(g * 0.72), int(b * 0.62), a)
+    volume = Image.new("RGBA", (256, 256))
+    for step in range(11):
+        # The painted pointer points at 10:30 (-45 degrees); PIL turns counterclockwise.
+        turned = knob.rotate(-(-135 + 27 * step + 45), resample=Image.BICUBIC).resize((60, 60), LANCZOS)
+        volume.paste(turned, ((step % 4) * 64 + 2, (step // 4) * 64 + 2))
+
     antenna = crop((82, 18, 372, 316), (128, 128))
     badge = Image.new("RGBA", (256, 32))
     badge.paste(crop((362, 330, 765, 416), (146, 24)), (0, 0))
-    textures = {"rails": rails, "controls": controls, "antenna": antenna, "badge": badge, "switches": switches}
+    textures = {"rails": rails, "controls": controls, "antenna": antenna, "badge": badge, "switches": switches,
+                "volume": volume}
     # Generation can leave saturated colour in antialiased cutout fringes. Keep those fringes brass;
     # only the speaker's interior is allowed a green jewel. Alpha and the painted master stay intact.
     for name, image in textures.items():
@@ -158,8 +174,9 @@ def build():
     assert not any(marker_colour(p) for p in controls.crop((0, 0, 60, 132)).getdata())
     assert not any(marker_colour(p) for p in controls.crop((0, 160, 8, 224)).getdata())
     assert not any(marker_colour(p) for p in switches.getdata())
+    assert not any(marker_colour(p) for p in volume.getdata())
     preview(textures)
-    print("Built 7 power-of-two RGBA PNG / uncompressed 32-bit TGA pairs; uniform stretch and edge palette checks passed.")
+    print("Built 8 power-of-two RGBA PNG / uncompressed 32-bit TGA pairs; uniform stretch and edge palette checks passed.")
 
 
 # The service hatch (ADR 0012): paintings in hatch/, cut into hatch.tga (512 x 256) and bits.tga (256 x 256).

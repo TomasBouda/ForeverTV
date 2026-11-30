@@ -510,18 +510,21 @@ local function CreateTVSkin()
     noSignal:SetTextColor(PHOSPHOR[1], PHOSPHOR[2], PHOSPHOR[3], 0.55)
     noSignal:SetText("NO SIGNAL\nStart the Gazzik's TV app (ForeverTV).")
 
+    -- TUNE, the volume knob and the power switch stand one under another in the column's top 124 pixels, so that
+    -- they stay clear of the speaker grille even at the minimum frame height.
+    local KNOB_SIZE = 42
     -- Two painted pointer states avoid relying on texture rotation support in Interface 16001.
     local tune = CreateFrame("Button", "ForeverTVTune", column)
-    tune:SetPoint("TOPLEFT", column, "TOPLEFT", 6, -8)
-    tune:SetSize(48, 48)
+    tune:SetPoint("TOPLEFT", column, "TOPLEFT", 9, -4)
+    tune:SetSize(KNOB_SIZE, KNOB_SIZE)
     tvTuneTexture = Art(tune, "switches", 0, 0.5, 0, 0.5)
     tvTuneTexture:SetAllPoints(tune)
     tune:SetScript("OnClick", function() SetPaused(not ForeverTVDB.paused) end)
     Tooltip(tune, "Play/Pause")
 
     local power = CreateFrame("Button", "ForeverTVPower", column)
-    power:SetPoint("TOPLEFT", column, "TOPLEFT", 6, -68)
-    power:SetSize(48, 48)
+    power:SetPoint("TOPLEFT", column, "TOPLEFT", 8, -84)
+    power:SetSize(44, 44)
     Art(power, "switches", 0, 0.5, 0.5, 1):SetAllPoints(power)
     power:SetScript("OnClick", function() frame:Hide() end)
     Tooltip(power, "Power off (/ftv to turn on)")
@@ -539,27 +542,30 @@ local function CreateTVSkin()
         if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
     end)
 
-    -- The speaker grille is the volume knob (ADR 0013): left click or wheel up is louder, right click or wheel down
-    -- quieter; the app shows the step over the video. The button is the whole lower column, from below the drawer's
-    -- latch down to the bottom rail (at least 50 px), and glows faintly under the mouse.
-    local SPEAKER_TOP = 150
+    -- The volume knob under TUNE (ADR 0013): left click or wheel up is louder, right click or wheel down quieter;
+    -- its painted pointer shows the step and the app shows it over the video.
     local speaker = CreateFrame("Button", "ForeverTVVolume", column)
-    speaker:SetPoint("BOTTOMLEFT", column, "BOTTOMLEFT", 0, 0)
-    speaker:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
-    local function SpeakerHeight()
-        local height = (frame:GetHeight() or 0) - SPEAKER_TOP
-        if height < 50 then height = 50 end
-        speaker:SetHeight(height)
+    speaker:SetSize(KNOB_SIZE, KNOB_SIZE)
+    speaker:SetPoint("TOPLEFT", column, "TOPLEFT", 9, -46)
+    -- The knob, and the same knob added on top as a faint glow under the mouse.
+    local knob = Art(speaker, "volume", 0, 1, 0, 1)
+    knob:SetAllPoints(speaker)
+    local knobGlow = speaker:CreateTexture(nil, "HIGHLIGHT")
+    knobGlow:SetTexture(ART .. "volume")
+    knobGlow:SetAllPoints(speaker)
+    knobGlow:SetBlendMode("ADD")
+    knobGlow:SetAlpha(0.25)
+    -- The atlas holds the 11 pointer positions in a 4 x 3 grid of 64 px cells, each knob 60 px with a 2 px margin.
+    local function ShowKnob(step)
+        local row = math.floor(step / 4)
+        local cell = step - 4 * row
+        local u1, u2, v1, v2 = (cell * 64 + 2) / 256, (cell * 64 + 62) / 256, (row * 64 + 2) / 256, (row * 64 + 62) / 256
+        knob:SetTexCoord(u1, u2, v1, v2)
+        knobGlow:SetTexCoord(u1, u2, v1, v2)
     end
-    SpeakerHeight()
-    frame:SetScript("OnSizeChanged", SpeakerHeight)
-    local speakerGlow = speaker:CreateTexture(nil, "HIGHLIGHT")
-    speakerGlow:SetPoint("TOPLEFT", speaker, "TOPLEFT", 4, -2)
-    speakerGlow:SetPoint("BOTTOMRIGHT", speaker, "BOTTOMRIGHT", -6, 2)
-    speakerGlow:SetColorTexture(1, 0.85, 0.45, 0.12)
+    ShowKnob(CurrentVolume())
     speaker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     speaker:EnableMouseWheel(true)
-    crank:SetFrameLevel(speaker:GetFrameLevel() + 1)
 
     local function SpeakerTip(self)
         if ForeverTVDB.noTips then return end
@@ -589,8 +595,9 @@ local function CreateTVSkin()
         end
     end)
 
-    -- The app shows the VOL bar in the video (ADR 0013); the casing keeps the speaker's tooltip current.
-    table.insert(volumeListeners, function()
+    -- The app shows the VOL bar in the video (ADR 0013); the casing turns the knob and keeps its tooltip current.
+    table.insert(volumeListeners, function(step)
+        ShowKnob(step)
         if GameTooltip:GetOwner() == speaker then SpeakerTip(speaker) end
     end)
     ShowVolume(false)

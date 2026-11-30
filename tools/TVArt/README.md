@@ -40,12 +40,13 @@ Rectangles are half-open `(left, top, right, bottom)` with a top-left origin. Lu
 | | | `(0,64,22,128)` | Left edge, width 22, pixel-identical rows; stretch vertically. |
 | `controls.tga` | 64 x 256 | `(0,0,60,124)` | Fixed upper column backing, 60 x 124. |
 | | | `(0,128,60,132)` | Middle column, width 60, pixel-identical rows; stretch vertically. Rows 124-128 and 132-160 repeat it, so bilinear filtering never pulls in transparent pixels. |
-| | | `(0,160,60,224)` | Fixed speaker and jewel, 60 x 64; the volume button (48 x 60) lies over the speaker. |
+| | | `(0,160,60,224)` | Fixed speaker and jewel, 60 x 64. |
 | `antenna.tga` | 128 x 128 | `(0,0,128,128)` | Rabbit ears, displayed 104 x 104 above the top rail. |
 | `badge.tga` | 256 x 32 | `(0,0,146,24)` | Nameplate, 146 x 24, centred on the top rail. |
-| `switches.tga` | 128 x 128 | `(0,0,64,64)` | Playing TUNE, 48 x 48 at column `(6,-8)`. |
+| `volume.tga` | 256 x 256 | cell n `(64*(n mod 4)+2, 64*floor(n/4)+2)`, 60 x 60 | The TUNE knob with a copper dial at volume step n (0-10), pointer from 7:30 to 4:30; 42 x 42 at column `(9,-46)`. |
+| `switches.tga` | 128 x 128 | `(0,0,64,64)` | Playing TUNE, 42 x 42 at column `(9,-4)`. |
 | | | `(64,0,128,64)` | Paused TUNE, same place. |
-| | | `(0,64,64,128)` | Power switch, 48 x 48 at column `(6,-68)`. |
+| | | `(0,64,64,128)` | Power switch, 44 x 44 at column `(8,-84)`. |
 | | | `(64,64,128,128)` | Resize crank: `crank-gazzik-raw.png` keyed, fitted in 56 x 56 and centred; 36 x 36 at the bottom rail's right end. |
 
 The top and bottom rail profiles also cover the frame's title strip (height 26) and footer strip (height 22); these

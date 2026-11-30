@@ -12,10 +12,12 @@ PixelBridge is worth it.
 
 ## Decision
 
-- **Control.** The painted speaker grille on the control column is a button: left click or wheel up is one step
+- **Control.** A copper volume knob under TUNE on the control column is a button: left click or wheel up is one step
   louder, right click or wheel down one step quieter. There are 10 steps, 0 is silent. `/ftv vol 0-10`, `/ftv vol +`
   and `/ftv vol -` do the same. The plain frame has a `Vol n` button left of Play with the same clicks and wheel
-  (Tomáš, 2026-11-30). The step is saved in `ForeverTVDB.volume`.
+  (Tomáš, 2026-11-30). The step is saved in `ForeverTVDB.volume`. The knob's painted pointer turns from 7:30
+  (0) to 4:30 (10): `volume.tga` holds the 11 positions, so no texture rotation is needed. (First the speaker grille
+  itself was the button; Tomáš, 2026-11-30: "the volume must have a nice button", "put it up with the others".)
 - **Feedback.** The app shows a phosphor bar `VOL` with ten segments over the video for 2 s after a change, like an
   old set's on-screen display; the first reading after the app starts only applies the volume. The speaker's tooltip
   says `Volume n / 10`. (First drawn by the addon on the casing; Tomáš, 2026-11-30: "put it into the video". The app

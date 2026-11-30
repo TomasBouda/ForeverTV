@@ -51,7 +51,7 @@ public class AddonSourceTests
         var expected = new Dictionary<string, (int Width, int Height)>
         {
             ["rails"] = (256, 128), ["controls"] = (64, 256), ["antenna"] = (128, 128), ["badge"] = (256, 32),
-            ["switches"] = (128, 128), ["hatch"] = (512, 256), ["bits"] = (256, 256)
+            ["switches"] = (128, 128), ["volume"] = (256, 256), ["hatch"] = (512, 256), ["bits"] = (256, 256)
         };
         var referenced = new HashSet<string>();
         const string prefix = @"Interface\AddOns\ForeverTV\art\";
@@ -373,16 +373,26 @@ public class AddonSourceTests
             local texture
             for _, object in ipairs(Objects) do if object.parent == holder then texture = object end end
             local speaker = Bounds(ForeverTVVolume)
-            assert(speaker.width == 60 and speaker.height == ForeverTVFrame.height - 150, "the whole lower column")
+            assert(speaker.width == 42 and speaker.height == 42, "a painted knob under TUNE")
+            local knob
+            for _, object in ipairs(Objects) do
+                if object.parent == ForeverTVVolume and object.kind == "Texture" then knob = object end
+            end
+            local function Step()
+                local u, v = knob.texCoords[1] * 256 - 2, knob.texCoords[3] * 256 - 2
+                return math.floor(v / 64 + 0.5) * 4 + math.floor(u / 64 + 0.5)
+            end
+            assert(Step() == 10, "the pointer shows full volume")
             ForeverTVVolume.scripts.OnClick(ForeverTVVolume, "RightButton")
             assert(ForeverTVDB.volume == 9 and holder:IsShown())
+            assert(Step() == 9, "the pointer turns with the volume")
             assert(math.abs(texture.colours[1][1] * 255 - (55 + 20 * 9)) < 0.001)
             assert(texture.colours[1][2] == 0 and texture.colours[1][3] == 0)
             ForeverTVVolume.scripts.OnMouseWheel(ForeverTVVolume, 1)
             ForeverTVVolume.scripts.OnClick(ForeverTVVolume, "LeftButton")
             assert(ForeverTVDB.volume == 10, "capped at full volume")
             SlashCmdList.FOREVERTV("vol 0")
-            assert(ForeverTVDB.volume == 0)
+            assert(ForeverTVDB.volume == 0 and Step() == 0)
             SlashCmdList.FOREVERTV("vol -")
             assert(ForeverTVDB.volume == 0)
             SlashCmdList.FOREVERTV("vol 4")

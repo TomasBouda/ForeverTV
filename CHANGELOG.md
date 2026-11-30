@@ -10,8 +10,8 @@
 - A latch on the control column slides out a drawer with the TV's settings: LOCK, antenna, tooltips and casing
   switches, a SIZE jumper (S, M, L picture) and a RESET pad.
 - Under the settings board lives the rat that powers the TV. He runs while it plays; click him to make him sprint.
-- Volume on the speaker grille: left click or wheel up is louder, right click or wheel down quieter, with a
-  `VOL` bar over the video. The plain frame has a Vol button; `/ftv vol 0-10` works everywhere.
+- A copper volume knob under TUNE: left click or wheel up is louder, right click or wheel down quieter; its
+  pointer shows the volume and a `VOL` bar shows over the video. The plain frame has a Vol button; `/ftv vol 0-10` works everywhere.
 - `/ftv reset` puts the TV back to its default size in the middle of the screen; the RESET pad does the same.
 - A gear in the plain frame opens its settings: lock, tooltips, picture size, reset and the TV casing.
 

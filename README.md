@@ -35,7 +35,7 @@ default), Logs, Exit. A left click on the icon toggles pause. Starting the app a
 the running app. A video sent while the TV frame is hidden waits paused until you open it with `/ftv`.
 
 In game: TUNE in the TV casing, the Pause/Play button in the plain frame, or `/ftv pause` and `/ftv play`.
-Volume: click the speaker grille in the casing or the Vol button in the plain frame (left louder, right quieter), turn
+Volume: click the copper knob under TUNE in the casing or the Vol button in the plain frame (left louder, right quieter), turn
 the mouse wheel over it, or `/ftv vol 0-10` (`+` and `-` step). The app shows a VOL bar over the video. Until you set
 it, the video keeps YouTube's own volume.
 
