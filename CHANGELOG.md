@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — 2026-11-25
+## 0.2.0 — 2026-11-30
 
 ### Features
 - ForeverTV is now **Gazzik's TV**, a Gazzik Industries Telecom device. It keeps the narrow brass casing; the
@@ -11,7 +11,8 @@
   switches, a SIZE jumper (S, M, L picture) and a RESET pad.
 - Under the settings board lives the rat that powers the TV. He runs while it plays; click him to make him sprint.
 - A copper volume knob under TUNE: left click or wheel up is louder, right click or wheel down quieter; its
-  pointer shows the volume and a `VOL` bar shows over the video. The plain frame has a Vol button; `/ftv vol 0-10` works everywhere.
+  pointer shows the volume and a `VOL` bar shows over the video. The plain frame has a Vol button;
+  `/ftv vol 0-10` works everywhere.
 - `/ftv reset` puts the TV back to its default size in the middle of the screen; the RESET pad does the same.
 - A gear in the plain frame opens its settings: lock, tooltips, picture size, reset and the TV casing.
 
