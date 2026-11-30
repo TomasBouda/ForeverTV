@@ -59,6 +59,7 @@ public class AddonSourceTests
         {
             var texture = value.Table.Get("texture");
             if (texture.Type != DataType.String) continue;
+            if (texture.String == @"Interface\Buttons\UI-OptionsButton") continue; // the game's gear icon
             Assert.StartsWith(prefix, texture.String);
             var name = texture.String[prefix.Length..];
             Assert.True(expected.ContainsKey(name), "Undocumented texture: " + name);
@@ -234,7 +235,7 @@ public class AddonSourceTests
             end
             local count = 0
             for _, object in ipairs(plain) do count = count + 1 end
-            assert(count == 7)
+            assert(count == 8)
             for _, object in ipairs(plain) do assert(object:IsShown()) end
             Combat = true
             local geometry = OriginalGeometry()
@@ -404,6 +405,34 @@ public class AddonSourceTests
             assert(ForeverTVDB.volume == 10)
             SlashCmdList.FOREVERTV("tv")
             assert(not button:IsShown(), "the casing uses its speaker")
+            """);
+    }
+
+    [Fact]
+    public void The_gear_opens_the_plain_frame_settings()
+    {
+        var script = RunAddon("{ shown = true }");
+        script.DoString("""
+            local panel, buttons = ForeverTVSettings, ForeverTVSettings.buttons
+            assert(ForeverTVGear:IsShown() and not panel:IsShown())
+            ForeverTVGear.scripts.OnClick(ForeverTVGear)
+            assert(panel:IsShown() and buttons.lock.text == "Lock: off" and buttons.tips.text == "Tooltips: on")
+            local p = Bounds(panel)
+            local f = Bounds(ForeverTVFrame)
+            assert(p.left >= f.left + f.width or p.left + p.width <= f.left, "the panel lies beside the frame")
+            buttons.sizes[3].scripts.OnClick(buttons.sizes[3])
+            assert(ForeverTVDB.width == 972 and ForeverTVDB.height == 600, "SIZE L")
+            buttons.lock.scripts.OnClick(buttons.lock)
+            assert(ForeverTVDB.locked and buttons.lock.text == "Lock: on")
+            buttons.reset.scripts.OnClick(buttons.reset)
+            assert(ForeverTVDB.width == 972, "locked: no reset")
+            buttons.lock.scripts.OnClick(buttons.lock)
+            buttons.reset.scripts.OnClick(buttons.reset)
+            assert(ForeverTVDB.width == 652 and ForeverTVDB.height == 420, "reset")
+            buttons.tips.scripts.OnClick(buttons.tips)
+            assert(ForeverTVDB.noTips and buttons.tips.text == "Tooltips: off")
+            buttons.casing.scripts.OnClick(buttons.casing)
+            assert(ForeverTVDB.skin == "tv" and not panel:IsShown() and not ForeverTVGear:IsShown())
             """);
     }
 

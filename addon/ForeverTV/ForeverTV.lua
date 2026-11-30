@@ -16,6 +16,9 @@ local MAGENTA, GREEN, CYAN = { 1, 0, 1 }, { 0, 1, 0 }, { 0, 1, 1 }
 
 local PLAY_BUTTON_WIDTH = 64
 local VOLUME_BUTTON_WIDTH = 64
+local GEAR_BUTTON_WIDTH = 24
+-- Picture sizes of the SIZE jumper and the plain frame's settings: name, video width, video height.
+local SIZES = { { "S", 480, 270 }, { "M", 640, 360 }, { "L", 960, 540 } }
 
 -- Gazzik's line (ADR 0011): the TV is a Gazzik Telecom device. Its name sits on the model plate of the casing.
 local TITLE = "Gazzik's TV"
@@ -37,7 +40,8 @@ background:SetColorTexture(0.08, 0.08, 0.1, 1)
 
 local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 title:SetPoint("LEFT", frame, "TOPLEFT", 8, -TITLE_HEIGHT / 2)
-title:SetPoint("RIGHT", frame, "TOPRIGHT", -(TITLE_HEIGHT + PLAY_BUTTON_WIDTH + VOLUME_BUTTON_WIDTH + 12), -TITLE_HEIGHT / 2)
+title:SetPoint("RIGHT", frame, "TOPRIGHT", -(TITLE_HEIGHT + PLAY_BUTTON_WIDTH + VOLUME_BUTTON_WIDTH + GEAR_BUTTON_WIDTH + 16),
+    -TITLE_HEIGHT / 2)
 title:SetJustifyH("LEFT")
 
 local closeButton = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
@@ -55,6 +59,16 @@ volumeButton:SetSize(VOLUME_BUTTON_WIDTH, TITLE_HEIGHT - 6)
 volumeButton:SetPoint("RIGHT", playButton, "LEFT", -4, 0)
 volumeButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 volumeButton:EnableMouseWheel(true)
+
+-- The gear opens the plain frame's settings (the casing has its settings drawer instead).
+local gearButton = CreateFrame("Button", "ForeverTVGear", frame, "UIPanelButtonTemplate")
+gearButton:SetSize(GEAR_BUTTON_WIDTH, TITLE_HEIGHT - 6)
+gearButton:SetPoint("RIGHT", volumeButton, "LEFT", -4, 0)
+local gearIcon = gearButton:CreateTexture(nil, "OVERLAY")
+gearIcon:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+gearIcon:SetSize(14, 14)
+gearIcon:SetPoint("CENTER", gearButton, "CENTER", 0, 0)
+local settingsPanel
 
 local footer = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 footer:SetPoint("LEFT", frame, "BOTTOMLEFT", 8, FOOTER_HEIGHT / 2)
@@ -817,7 +831,6 @@ local function CreateTVSkin()
         end)
 
     -- The SIZE jumper: three pin pairs for the picture sizes; the cap sits on the one that matches.
-    local SIZES = { { "S", 480, 270 }, { "M", 640, 360 }, { "L", 960, 540 } }
     local pins = Button(boardParts, "pins", 33, 97)
     pins:EnableMouse(false)
     Label(boardParts, "SIZE", 51, 92)
@@ -900,6 +913,8 @@ ApplySkin = function()
         title:Hide()
         playButton:Hide()
         volumeButton:Hide()
+        gearButton:Hide()
+        if settingsPanel then settingsPanel:Hide() end
         closeButton:Hide()
         footer:Hide()
         grip:Hide()
@@ -910,11 +925,94 @@ ApplySkin = function()
         title:Show()
         playButton:Show()
         volumeButton:Show()
+        gearButton:Show()
         closeButton:Show()
         footer:Show()
         grip:Show()
         waiting:Show()
     end
+end
+
+-- The plain frame's settings: the board's switches as plain buttons, beside the frame so that it never covers the
+-- markers or the video.
+do
+    local PANEL_WIDTH, ROW = 132, 24
+    local panel = CreateFrame("Frame", "ForeverTVSettings", frame)
+    settingsPanel = panel
+    panel:SetSize(PANEL_WIDTH, 7 * ROW + 12)
+    panel:SetFrameLevel(frame:GetFrameLevel() + 20)
+    panel:EnableMouse(true)
+    panel:Hide()
+    local back = panel:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints(panel)
+    back:SetColorTexture(0.08, 0.08, 0.1, 0.95)
+    local heading = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    heading:SetPoint("TOP", panel, "TOP", 0, -8)
+    heading:SetText("Settings")
+
+    local buttons = {}
+    local function Row(row, column, width, onClick)
+        local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        button:SetSize(width, ROW - 4)
+        button:SetPoint("TOPLEFT", panel, "TOPLEFT", 6 + column, -(row * ROW + 6))
+        button:SetScript("OnClick", function()
+            onClick()
+            panel.Update()
+        end)
+        return button
+    end
+    local function OnOff(on) return on and "on" or "off" end
+    buttons.lock = Row(1, 0, PANEL_WIDTH - 12, function() ForeverTVDB.locked = (not ForeverTVDB.locked) or nil end)
+    buttons.tips = Row(2, 0, PANEL_WIDTH - 12, function() ForeverTVDB.noTips = (not ForeverTVDB.noTips) or nil end)
+    buttons.sizes = {}
+    for index, size in ipairs(SIZES) do
+        local button = Row(3, (index - 1) * 41, 38, function()
+            if Locked() then return end
+            frame:SetSize(size[2] + 2 * BAND, size[3] + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND)
+            SavePlace()
+        end)
+        button:SetText(size[1])
+        buttons.sizes[index] = button
+    end
+    buttons.reset = Row(4, 0, PANEL_WIDTH - 12, function() if not Locked() then ResetPlace() end end)
+    buttons.reset:SetText("Reset")
+    buttons.casing = Row(5, 0, PANEL_WIDTH - 12, function()
+        ForeverTVDB.skin = "tv"
+        ApplySkin()
+    end)
+    buttons.casing:SetText("TV casing")
+    buttons.close = Row(6, 0, PANEL_WIDTH - 12, function() panel:Hide() end)
+    buttons.close:SetText("Close")
+
+    panel.Update = function()
+        buttons.lock:SetText("Lock: " .. OnOff(ForeverTVDB.locked))
+        buttons.tips:SetText("Tooltips: " .. OnOff(not ForeverTVDB.noTips))
+    end
+    panel.buttons = buttons
+
+    -- Right of the frame, or left of it when the frame is near the screen's right edge.
+    panel:SetScript("OnShow", function()
+        panel:ClearAllPoints()
+        local right = frame:GetRight()
+        local screen = GetPhysicalScreenSize()
+        if right and screen and screen > 0 and right + PANEL_WIDTH + 8 > screen then
+            panel:SetPoint("TOPRIGHT", frame, "TOPLEFT", -4, 0)
+        else
+            panel:SetPoint("TOPLEFT", frame, "TOPRIGHT", 4, 0)
+        end
+        panel.Update()
+    end)
+
+    gearButton:SetScript("OnClick", function()
+        if panel:IsShown() then panel:Hide() else panel:Show() end
+    end)
+    gearButton:SetScript("OnEnter", function(self)
+        if ForeverTVDB.noTips then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Settings")
+        GameTooltip:Show()
+    end)
+    gearButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 local function Restore()

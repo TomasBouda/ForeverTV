@@ -42,6 +42,9 @@ it, the video keeps YouTube's own volume.
 `/ftv reset` (or the RESET pad in the casing's settings drawer) puts the TV back to its default size in the middle of
 the screen. The frame never grows larger than the screen, so the resize corner stays reachable.
 
+The gear in the plain frame's title bar opens its settings beside the frame: lock, tooltips, picture size S/M/L,
+reset and a switch to the TV casing (the casing keeps them in its settings drawer).
+
 ### Browser extension
 
 Install once (Edge or Chrome): open `edge://extensions` (or `chrome://extensions`), turn on Developer mode,

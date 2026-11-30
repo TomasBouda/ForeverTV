@@ -156,6 +156,7 @@ function Bounds(object)
     return { left = left, top = top, width = width, height = height }
 end
 function methods:GetLeft() return Bounds(self).left end
+function methods:GetRight() local b = Bounds(self) return b.left + b.width end
 function methods:GetTop() return 1080 - Bounds(self).top end
 
 function OriginalGeometry()

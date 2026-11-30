@@ -13,6 +13,7 @@
 - Volume on the speaker grille: left click or wheel up is louder, right click or wheel down quieter, with a
   `VOL` bar over the video. The plain frame has a Vol button; `/ftv vol 0-10` works everywhere.
 - `/ftv reset` puts the TV back to its default size in the middle of the screen; the RESET pad does the same.
+- A gear in the plain frame opens its settings: lock, tooltips, picture size, reset and the TV casing.
 
 ### Changes
 - The addon, the tray app, its windows and notifications and the browser extension are called Gazzik's TV.
