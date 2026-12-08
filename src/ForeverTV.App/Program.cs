@@ -232,6 +232,10 @@ internal static class Program
             bool? applied = null;
             int? appliedVolume = null;
             var lostWatch = new Stopwatch();
+            int? addonProtocol = null;
+            bool? appliedSubtitles = null;
+            var visibleTicks = 0;
+            CompatibilityProblem? shownProblem = null;
             var wasForeground = true;
             bool? placedActive = null;
             var zWatch = Stopwatch.StartNew();
@@ -299,6 +303,47 @@ internal static class Program
                     var volume = step * 100 / MarkerDetector.VolumeSteps;
                     Report($"Volume {volume} % (addon)");
                     Post(() => overlay.SetVolume(volume, show));
+                }
+
+                // The addon's CC switch (ADR 0017) applies when it changes, like the volume, so the tray switch still works
+                // until the player flips CC in the TV again. The tray item follows it.
+                if (result.Rect is not null && result.Subtitles is { } cc && cc != appliedSubtitles)
+                {
+                    appliedSubtitles = cc;
+                    Report($"Subtitles {(cc ? "on" : "off")} (addon)");
+                    Post(() =>
+                    {
+                        settings.Subtitles = cc;
+                        settings.Save();
+                        overlay.SetSubtitles(cc);
+                    });
+                }
+
+                // Addon and app versions (ADR 0016): decided on the first protocol reading, or after ~90 ticks of TV without
+                // the cell (an addon from before it). A mismatch shows over the video and once as a notification.
+                if (result.Rect is not null)
+                {
+                    if (result.Protocol is { } protocol && protocol != addonProtocol)
+                    {
+                        addonProtocol = protocol;
+                        Report($"Addon protocol {protocol}, app protocol {Compatibility.AppProtocol}");
+                    }
+                    visibleTicks++;
+                    if (addonProtocol is not null || visibleTicks > 90)
+                    {
+                        var problem = Compatibility.Check(addonProtocol);
+                        if (problem != shownProblem)
+                        {
+                            shownProblem = problem;
+                            var message = Compatibility.Message(problem);
+                            Report(message is null ? "Addon and app are compatible" : $"Version mismatch: {message}");
+                            Post(() =>
+                            {
+                                overlay.SetNotice(message);
+                                if (message is not null) Toast(message, ToolTipIcon.Warning);
+                            });
+                        }
+                    }
                 }
 
                 // Shown whenever the TV is on the screen, not only while WoW is active (ADR 0008). Out of focus the window

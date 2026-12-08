@@ -15,3 +15,5 @@
 - [0013. The speaker sets the volume, sent in a second colour cell](0013-volume-from-the-speaker.md)
 - [0014. Back to the narrow brass casing; the settings slide out in a drawer](0014-narrow-brass-casing-and-settings-drawer.md)
 - [0015. YouTube subtitles are off by default, with a tray switch](0015-subtitles-off-by-default.md)
+- [0016. The addon sends a protocol number; the app warns on a mismatch](0016-addon-app-protocol-check.md)
+- [0017. A CC switch in the TV, sent in a fourth colour cell](0017-cc-switch-in-the-tv.md)

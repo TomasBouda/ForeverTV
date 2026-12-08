@@ -94,6 +94,47 @@ public static class MarkerDetector
         return Math.Clamp(step, 0, VolumeSteps);
     }
 
+    /// <summary>The highest protocol number the protocol cell can carry.</summary>
+    public const int MaxProtocol = 10;
+
+    /// <summary>Blue of the protocol cell for a protocol number: 55 + 20 per number, red and green zero.</summary>
+    public static int ProtocolBlue(int protocol) => 55 + 20 * protocol;
+
+    /// <summary>
+    /// The third cell right of the top-left marker carries the addon's protocol number (ADR 0016): pure blue, brighter
+    /// for higher. Red and green stay low, so it is never one of the marker hues. Null when the cell is not there (an
+    /// addon from before the cell, or the cell not in this region).
+    /// </summary>
+    public static int? ReadProtocol(PixelRegion region, MarkerHit topLeft)
+    {
+        var x = topLeft.X - region.OriginX + MarkerWidth + 2 * CellSize + CellSize / 2;
+        var y = topLeft.Y - region.OriginY + CellSize / 2;
+        if (x < 0 || y < 0 || x >= region.Width || y >= region.Height) return null;
+        var i = (y * region.Width + x) * 4;
+        int blue = region.Pixels[i], green = region.Pixels[i + 1], red = region.Pixels[i + 2];
+        if (green > 30 || red > 30 || blue < ProtocolBlue(0) - 10) return null;
+        var protocol = (int)Math.Round((blue - ProtocolBlue(0)) / 20.0, MidpointRounding.AwayFromZero);
+        return Math.Clamp(protocol, 0, MaxProtocol);
+    }
+
+    /// <summary>
+    /// The fourth cell right of the top-left marker carries the addon's subtitles (CC) switch (ADR 0017): yellow
+    /// (255, 255, 0) on, olive (128, 128, 0) off. Null when the cell is not there (the player never used the switch, an
+    /// older addon) or not one of the two.
+    /// </summary>
+    public static bool? ReadSubtitles(PixelRegion region, MarkerHit topLeft)
+    {
+        var x = topLeft.X - region.OriginX + MarkerWidth + 3 * CellSize + CellSize / 2;
+        var y = topLeft.Y - region.OriginY + CellSize / 2;
+        if (x < 0 || y < 0 || x >= region.Width || y >= region.Height) return null;
+        var i = (y * region.Width + x) * 4;
+        int blue = region.Pixels[i], green = region.Pixels[i + 1], red = region.Pixels[i + 2];
+        if (blue > 50 || Math.Abs(red - green) > 30) return null;
+        if (red > 200) return true;
+        if (red is > 95 and < 165) return false;
+        return null;
+    }
+
     private static bool Matches(PixelRegion r, int x, int y, Pattern p) =>
         HueAt(r, x, y) == p.A && HueAt(r, x + CellSize, y) == p.B && HueAt(r, x + 2 * CellSize, y) == p.C;
 

@@ -1,6 +1,6 @@
 # 0015. YouTube subtitles are off by default, with a tray switch
 
-- **Status:** Accepted (prototype)
+- **Status:** Accepted (prototype); the "Not in the addon" part is superseded by [0017](0017-cc-switch-in-the-tv.md)
 - **Date:** 2026-12-08
 
 ## Context

@@ -13,6 +13,9 @@ part of the game. Players see it as **Gazzik's TV**, a device of the Gazzik's li
 
 The game must run windowed or maximized (not exclusive fullscreen).
 
+The addon sends a protocol number to the app; if one of the two is too old, the TV says which one to update
+([ADR 0016](docs/decisions/0016-addon-app-protocol-check.md)).
+
 ```powershell
 dotnet test ForeverTV.slnx
 ```
@@ -38,6 +41,9 @@ In game: TUNE in the TV casing, the Pause/Play button in the plain frame, or `/f
 Volume: click the copper knob under TUNE in the casing or the Vol button in the plain frame (left louder, right quieter), turn
 the mouse wheel over it, or `/ftv vol 0-10` (`+` and `-` step). The app shows a VOL bar over the video. Until you set
 it, the video keeps YouTube's own volume.
+
+Subtitles: the CC switch on the casing's settings board, the Subtitles row in the plain frame's settings, `/ftv cc`
+(`on`, `off`) or the tray menu. They are off by default.
 
 `/ftv reset` (or the RESET pad in the casing's settings drawer) puts the TV back to its default size in the middle of
 the screen. The frame never grows larger than the screen, so the resize corner stays reachable.

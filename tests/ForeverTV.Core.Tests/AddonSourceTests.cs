@@ -169,7 +169,7 @@ public class AddonSourceTests
     }
 
     [Theory]
-    [InlineData(252, 195)]
+    [InlineData(252, 243)]
     [InlineData(652, 420)]
     [InlineData(1100, 700)]
     public void Casing_art_enters_only_title_and_footer_and_preserves_markers_and_state(int width, int height)
@@ -185,12 +185,9 @@ public class AddonSourceTests
                 if IsDescendant(object, ForeverTVSkin) then
                     if object.kind == "Texture" then
                         local art = Bounds(object)
+                        -- The rails may lie over the title (26) and footer (22), never lower or higher.
                         assert(art.left + art.width <= frame.left or art.left >= frame.left + frame.width
-                            or art.top + art.height <= frame.top or art.top >= frame.top + frame.height
-                            or (art.left >= frame.left and art.left + art.width <= frame.left + frame.width
-                                and ((art.top >= frame.top and art.top + art.height <= frame.top + 26)
-                                    or (art.top >= frame.top + frame.height - 22
-                                        and art.top + art.height <= frame.top + frame.height))),
+                            or art.top + art.height <= frame.top + 26 or art.top >= frame.top + frame.height - 22,
                             "Casing enters video or marker band, object " .. object.id)
                     end
                     for _, colour in ipairs(object.colours or {}) do
@@ -208,9 +205,10 @@ public class AddonSourceTests
             assert(markers == 4)
             for _, object in ipairs(Objects) do
                 if object.kind == "Frame" and object.width == 6 and object.height == 6 then
-                    -- The play state cell, then the volume cell.
+                    -- The play state, volume, protocol and subtitles cells.
                     local state = Bounds(object)
-                    assert((math.abs(state.left - frame.left - 24) < 0.001 or math.abs(state.left - frame.left - 30) < 0.001)
+                    assert((math.abs(state.left - frame.left - 24) < 0.001 or math.abs(state.left - frame.left - 30) < 0.001
+                            or math.abs(state.left - frame.left - 36) < 0.001 or math.abs(state.left - frame.left - 42) < 0.001)
                         and math.abs(state.top - frame.top - 26) < 0.001,
                         "State position " .. state.left .. "," .. state.top .. " frame " .. frame.left .. "," .. frame.top)
                 end
@@ -307,7 +305,7 @@ public class AddonSourceTests
             """);
     }
     [Theory]
-    [InlineData(252, 195)]
+    [InlineData(252, 243)]
     [InlineData(1100, 700)]
     public void Casing_runs_close_every_side_and_the_model_plate_shows_the_serial(int width, int height)
     {
@@ -330,14 +328,15 @@ public class AddonSourceTests
                 end
                 return false
             end
-            -- The 0.1.0 casing: rails of 28 (top), 22 (bottom), 22 (left) and the 60-pixel control column.
+            -- The 0.1.0 casing: rails of 28 (top), 22 (bottom), 22 (left) and the 60-pixel control column, with the top
+            -- and bottom rails over the title (26) and footer (22).
             local x = frame.left - 22
             while x < frame.left + frame.width + 60 do
-                assert(Covered(x, frame.top - 14) and Covered(x, frame.top + frame.height + 11), "Gap at x " .. x)
+                assert(Covered(x, frame.top + 26 - 14) and Covered(x, frame.top + frame.height - 22 + 11), "Gap at x " .. x)
                 x = x + 1
             end
-            local y = frame.top
-            while y < frame.top + frame.height do
+            local y = frame.top + 26
+            while y < frame.top + frame.height - 22 do
                 assert(Covered(frame.left - 11, y) and Covered(frame.left + frame.width + 30, y), "Gap at y " .. y)
                 y = y + 1
             end
@@ -401,6 +400,37 @@ public class AddonSourceTests
             SlashCmdList.FOREVERTV("vol 6")
             assert(GameTooltip.text == "Volume 6 / 10", "the open tooltip follows the change")
             assert(ForeverTVVolumeBar == nil, "the VOL bar is drawn by the app in the video")
+            """);
+    }
+
+    [Fact]
+    public void Cc_switch_sets_the_subtitles_cell()
+    {
+        var script = RunAddon("{ skin = 'tv', shown = true }");
+        script.DoString("""
+            local holder
+            for _, object in ipairs(Objects) do
+                if object.kind == "Frame" and object.width == 6 and object.height == 6
+                    and math.abs(Bounds(object).left - Bounds(ForeverTVFrame).left - 42) < 0.001 then holder = object end
+            end
+            assert(holder and not holder:IsShown(), "no subtitles cell until the player uses CC")
+            local texture
+            for _, object in ipairs(Objects) do if object.parent == holder then texture = object end end
+            local label
+            for _, object in ipairs(Objects) do
+                if object.kind == "FontString" and object.text == "CC" then label = object end
+            end
+            assert(label, "the board has a CC switch")
+            SlashCmdList.FOREVERTV("cc")
+            assert(ForeverTVDB.cc == true and holder:IsShown())
+            assert(texture.colours[1][1] == 1 and texture.colours[1][2] == 1 and texture.colours[1][3] == 0, "yellow is on")
+            SlashCmdList.FOREVERTV("cc off")
+            assert(ForeverTVDB.cc == false and holder:IsShown())
+            assert(texture.colours[1][1] == 0.5 and texture.colours[1][2] == 0.5, "olive is off")
+            local panel = ForeverTVSettings
+            panel:Show()
+            panel.buttons.cc.scripts.OnClick(panel.buttons.cc)
+            assert(ForeverTVDB.cc == true and panel.buttons.cc.text == "Subtitles: on")
             """);
     }
 

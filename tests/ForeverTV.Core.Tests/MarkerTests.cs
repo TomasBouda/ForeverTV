@@ -90,6 +90,85 @@ public class MarkerTests
         Assert.Equal(step, MarkerDetector.ReadVolume(whole, hits.Single(h => h.Corner == Corner.TopLeft)));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(10)]
+    public void Protocol_cell_is_read_and_makes_no_extra_marker(int protocol)
+    {
+        var screen = new FakeScreen(1280, 720);
+        screen.PaintFrame(Video);
+        screen.PaintPlayState(Video, true);
+        screen.PaintVolume(Video, 5);
+        screen.PaintProtocol(Video, protocol);
+        var hits = FindAll(screen);
+
+        Assert.Equal(4, hits.Count);
+        var whole = screen.Capture(0, 0, screen.Width, screen.Height)!;
+        var topLeft = hits.Single(h => h.Corner == Corner.TopLeft);
+        Assert.Equal(protocol, MarkerDetector.ReadProtocol(whole, topLeft));
+        Assert.Equal(5, MarkerDetector.ReadVolume(whole, topLeft));
+    }
+
+    [Fact]
+    public void Tracker_reports_the_protocol_and_unknown_without_the_cell()
+    {
+        var screen = new FakeScreen(1280, 720);
+        screen.PaintFrame(Video);
+        long now = 0;
+        var tracker = new MarkerTracker(screen, () => now);
+
+        Assert.Null(tracker.Tick(screen.Width, screen.Height).Protocol);
+        screen.PaintProtocol(Video, Compatibility.AppProtocol);
+        now += 33;
+        Assert.Equal(Compatibility.AppProtocol, tracker.Tick(screen.Width, screen.Height).Protocol);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Subtitles_cell_is_read_and_makes_no_extra_marker(bool on)
+    {
+        var screen = new FakeScreen(1280, 720);
+        screen.PaintFrame(Video);
+        screen.PaintPlayState(Video, true);
+        screen.PaintVolume(Video, 5);
+        screen.PaintProtocol(Video, Compatibility.AppProtocol);
+        screen.PaintSubtitles(Video, on);
+        long now = 0;
+        var tracker = new MarkerTracker(screen, () => now);
+
+        var result = tracker.Tick(screen.Width, screen.Height);
+
+        Assert.NotNull(result.Rect);
+        Assert.Equal(on, result.Subtitles);
+        Assert.Equal(Compatibility.AppProtocol, result.Protocol);
+        Assert.Equal(5, result.Volume);
+    }
+
+    [Fact]
+    public void Subtitles_are_unknown_without_the_cell()
+    {
+        var screen = new FakeScreen(1280, 720);
+        screen.PaintFrame(Video);
+        screen.PaintProtocol(Video, Compatibility.AppProtocol);
+        var tracker = new MarkerTracker(screen, () => 0);
+
+        Assert.Null(tracker.Tick(screen.Width, screen.Height).Subtitles);
+    }
+
+    [Theory]
+    [InlineData(null, CompatibilityProblem.None)]
+    [InlineData(0, CompatibilityProblem.AddonTooOld)]
+    [InlineData(1, CompatibilityProblem.None)]
+    [InlineData(2, CompatibilityProblem.None)]
+    [InlineData(3, CompatibilityProblem.AppTooOld)]
+    public void Compatibility_compares_the_addon_protocol(int? addon, CompatibilityProblem expected)
+    {
+        Assert.Equal(expected, Compatibility.Check(addon));
+        Assert.Equal(expected == CompatibilityProblem.None, Compatibility.Message(expected) is null);
+    }
+
     [Fact]
     public void Tracker_reports_the_volume_in_local_scans_and_unknown_without_the_cell()
     {

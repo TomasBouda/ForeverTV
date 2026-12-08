@@ -4,9 +4,15 @@
 
 ### Features
 - Tray menu: **Subtitles** switches YouTube subtitles on or off; they are off by default.
+- A **CC** switch on the TV's settings board, a Subtitles row in the plain frame's settings and `/ftv cc` turn
+  subtitles on or off from the game.
+- The addon and the app check that they fit together. If one of them is too old, the TV shows which one to update
+  and the app sends a notification. The NO SIGNAL screen names the app version the addon needs.
 
 ### Changes
 - Videos no longer show subtitles unless you turn them on.
+- The TV casing no longer has thick brass strips inside above and below the picture; the TV is 48 pixels lower.
+  The smallest picture is a little taller so the controls still fit.
 
 ### Bug fixes
 - None.

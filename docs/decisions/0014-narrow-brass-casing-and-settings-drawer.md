@@ -16,8 +16,10 @@ which needs a wide column; for the narrow one he chose a slide-out panel.
 ## Decision
 
 - **Casing.** The 0.1.0 brass art and slice contract return unchanged: rails top 28, bottom 22, left 22 and a
-  60-wide control column, stretched uniform profiles, brass strips over the title and footer
-  (`tools/TVArt/README.md`). The nameplate says "Gazzik's TV" with the serial tooltip of 0011.
+  60-wide control column, stretched uniform profiles (`tools/TVArt/README.md`). The top and bottom rails, the left
+  rail and the column lie over the plain frame's title and footer, so the brass meets the marker bands; the minimum
+  video height is 183 so that the column still fits. (First the rails ran outside the frame and brass strips covered
+  the title and footer; Tomáš, 2026-12-08: remove the thick strips inside the TV.) The nameplate says "Gazzik's TV" with the serial tooltip of 0011.
 - **Controls.** TUNE, the copper volume knob (0013) and power, one under another in the column's top 124 pixels
   (knobs 42, switch 44) so that the speaker grille stays clear at the minimum height; the Codex crank in the switches
   atlas cell of the old crank. The app shows the volume over the video.

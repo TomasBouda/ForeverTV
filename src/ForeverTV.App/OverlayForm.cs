@@ -34,6 +34,7 @@ internal sealed class OverlayForm : Form
 
     private bool _muted;
     private bool _subtitles;
+    private string? _notice;
     private readonly System.Windows.Forms.Timer _repaint = new() { Interval = 50 };
     private string _stats = "";
     private bool _playing = true;
@@ -139,6 +140,19 @@ internal sealed class OverlayForm : Form
         if (_pageReady && _view?.CoreWebView2 is { } core) _ = core.ExecuteScriptAsync($"setCaptions({(subtitles ? "true" : "false")})");
     }
 
+    /// <summary>A line shown over the video (and the test picture) until cleared with null: a version mismatch (ADR 0016).</summary>
+    public void SetNotice(string? notice)
+    {
+        _notice = notice;
+        Invalidate();
+        ApplyNotice();
+    }
+
+    private void ApplyNotice()
+    {
+        if (_pageReady && _view?.CoreWebView2 is { } core) _ = core.ExecuteScriptAsync($"setNotice({JsonSerializer.Serialize(_notice)})");
+    }
+
     /// <summary>
     /// The YouTube player volume, 0 to 100. Kept across videos; the page applies it whenever it sends play or pause.
     /// With <paramref name="show"/> the page shows the VOL bar over the video for 2 s.
@@ -157,6 +171,7 @@ internal sealed class OverlayForm : Form
         Status?.Invoke($"Loading video {_current.VideoId} at {_current.StartSeconds} s");
         if (_volume is { } volume) _ = core.ExecuteScriptAsync($"setVolume({volume}, false)");
         _ = core.ExecuteScriptAsync($"setCaptions({(_subtitles ? "true" : "false")})");
+        ApplyNotice();
         _ = core.ExecuteScriptAsync($"loadVideo({JsonSerializer.Serialize(url)}, {(_playing ? "true" : "false")})");
     }
 
@@ -214,6 +229,11 @@ internal sealed class OverlayForm : Form
             ? "Gazzik's TV - no video yet\nTray icon: Paste YouTube link, or Play in WoW in the browser."
             : "Gazzik's TV" + (_playing ? "" : " - PAUSED");
         e.Graphics.DrawString(heading + "\n" + _stats, font, Brushes.White, 12, 12);
+        if (_notice is not null)
+        {
+            using var noticeBrush = new SolidBrush(Color.FromArgb(255, 200, 80));
+            e.Graphics.DrawString(_notice, font, noticeBrush, new RectangleF(12, ClientSize.Height - 60, ClientSize.Width - 24, 50));
+        }
     }
 
     private async Task StartPlayer()
@@ -295,7 +315,7 @@ internal sealed class OverlayForm : Form
         }
     }
 
-    // The app calls loadVideo, setPlaying, setVolume, setCaptions and command. The player ignores commands until it is ready, so the wanted
+    // The app calls loadVideo, setPlaying, setVolume, setCaptions, setNotice and command. The player ignores commands until it is ready, so the wanted
     // state is sent again for a few seconds after the iframe loads and after every change.
     private const string PlayerPage = """
         <!DOCTYPE html>
@@ -305,9 +325,12 @@ internal sealed class OverlayForm : Form
           padding:6px 10px;background:rgba(3,8,5,.82);border-radius:4px;pointer-events:none;
           font:bold 15px Consolas,monospace;color:#38ff7a;text-shadow:0 0 6px rgba(56,255,122,.7)}
         #osd i{width:9px;height:16px;background:rgba(77,191,115,.18)}
-        #osd i.on{background:#4dbf73;box-shadow:0 0 5px rgba(77,191,115,.8)}</style>
+        #osd i.on{background:#4dbf73;box-shadow:0 0 5px rgba(77,191,115,.8)}
+        #notice{position:fixed;left:0;right:0;top:0;display:none;padding:8px 12px;background:rgba(40,20,0,.88);
+          font:bold 14px Consolas,monospace;color:#ffc850;text-align:center;pointer-events:none}</style>
         </head><body>
         <iframe id="player" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <div id="notice"></div>
         <div id="osd">VOL&nbsp;<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <script>
         let wanted = true, wantedVolume = null, wantedCaptions = false, lastState = null, lastTitle = null;
@@ -338,6 +361,12 @@ internal sealed class OverlayForm : Form
           osdTimer = setTimeout(() => osd.style.display = 'none', 2000);
         }
         function setVolume(volume, show) { wantedVolume = volume; sendForAWhile(); if (show) showVolume(volume); }
+        // A version mismatch between the addon and the app stays over the video until it is fixed (ADR 0016).
+        function setNotice(text) {
+          const notice = document.getElementById('notice');
+          notice.textContent = text || '';
+          notice.style.display = text ? 'block' : 'none';
+        }
         function loadVideo(url, playing) { wanted = playing; lastState = null; lastTitle = null; player.src = url; }
         // Report state, title and errors to the app, so the log shows whether commands arrived.
         const names = { '-1': 'unstarted', '0': 'ended', '1': 'playing', '2': 'paused', '3': 'buffering', '5': 'cued' };

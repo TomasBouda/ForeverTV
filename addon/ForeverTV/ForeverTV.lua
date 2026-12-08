@@ -1,6 +1,7 @@
 -- Gazzik's TV (the ForeverTV addon; ADR 0011 keeps the folder, ForeverTVDB and /ftv). Draws a frame with four corner markers; the desktop app finds them on the screen and lays its
 -- click-through video window over the black area, so clicks on the video land here, also in combat. The only thing
--- the app reads besides the position are the play state and volume cells right of the top-left marker. No game data
+-- the app reads besides the position are the play state, volume, protocol and subtitle cells right of the top-left
+-- marker. No game data
 -- is read or shown to the app.
 
 local TITLE_HEIGHT = 26
@@ -8,7 +9,9 @@ local FOOTER_HEIGHT = 22
 local CELL = 6
 local BAND = CELL
 local MARKER_WIDTH = CELL * 3
-local MIN_VIDEO_WIDTH, MIN_VIDEO_HEIGHT = 240, 135
+-- The minimum height lets the casing's control column (124 + 64 fixed pixels) fit between rails that cover the title and
+-- footer (ADR 0014): 183 + 2 * 6 + 26 + 22 = 243, column 195.
+local MIN_VIDEO_WIDTH, MIN_VIDEO_HEIGHT = 240, 183
 local DEFAULT_VIDEO_WIDTH, DEFAULT_VIDEO_HEIGHT = 640, 360
 
 -- The colours and their order per corner must match MarkerDetector.cs.
@@ -260,6 +263,52 @@ local volumeCell = volumeHolder:CreateTexture(nil, "OVERLAY")
 volumeCell:SetAllPoints(volumeHolder)
 volumeHolder:Hide()
 
+-- The third cell right of the top-left marker carries the protocol number (ADR 0016): blue 55 + 20 per number, no red
+-- or green, so it is never a marker colour. Must match MarkerDetector.ReadProtocol and Compatibility.AppProtocol: raise it
+-- whenever what the addon draws for the app changes, so an old app or addon warns instead of misreading.
+local PROTOCOL = 2
+-- The first app version that reads this protocol; the NO SIGNAL screen names it.
+local MIN_APP_VERSION = "0.3.0"
+local protocolHolder = CreateFrame("Frame", nil, frame)
+protocolHolder:SetFrameLevel(frame:GetFrameLevel() + 10)
+protocolHolder:SetSize(CELL, CELL)
+protocolHolder:SetPoint("TOPLEFT", frame, "TOPLEFT", BAND + MARKER_WIDTH + 2 * CELL, -TITLE_HEIGHT)
+local protocolCell = protocolHolder:CreateTexture(nil, "OVERLAY")
+protocolCell:SetAllPoints(protocolHolder)
+protocolCell:SetColorTexture(0, 0, (55 + 20 * PROTOCOL) / 255, 1)
+
+-- The fourth cell carries the subtitles (CC) switch (ADR 0017): yellow on, olive off, never a marker colour. Must match
+-- MarkerDetector.ReadSubtitles. Until the player uses the switch the cell stays hidden and the app's tray setting rules.
+local subtitlesHolder = CreateFrame("Frame", nil, frame)
+subtitlesHolder:SetFrameLevel(frame:GetFrameLevel() + 10)
+subtitlesHolder:SetSize(CELL, CELL)
+subtitlesHolder:SetPoint("TOPLEFT", frame, "TOPLEFT", BAND + MARKER_WIDTH + 3 * CELL, -TITLE_HEIGHT)
+local subtitlesCell = subtitlesHolder:CreateTexture(nil, "OVERLAY")
+subtitlesCell:SetAllPoints(subtitlesHolder)
+subtitlesHolder:Hide()
+-- The board's switches and the plain settings refresh here when /ftv cc changes the setting.
+local subtitlesListeners = {}
+
+local function ShowSubtitles()
+    local cc = ForeverTVDB and ForeverTVDB.cc
+    if cc == nil then
+        subtitlesHolder:Hide()
+    else
+        if cc then
+            subtitlesCell:SetColorTexture(1, 1, 0, 1)
+        else
+            subtitlesCell:SetColorTexture(0.5, 0.5, 0, 1)
+        end
+        subtitlesHolder:Show()
+    end
+    for _, listener in ipairs(subtitlesListeners) do listener() end
+end
+
+local function SetSubtitles(on)
+    ForeverTVDB.cc = on and true or false
+    ShowSubtitles()
+end
+
 -- The casing listens here to refresh the speaker; announce says the change came from the player, not a reload.
 local volumeListeners = {}
 
@@ -326,8 +375,9 @@ Marker("BOTTOMLEFT", BAND, FOOTER_HEIGHT, CYAN, MAGENTA, GREEN)
 Marker("BOTTOMRIGHT", -BAND, FOOTER_HEIGHT, MAGENTA, CYAN, GREEN)
 
 -- The Gazzik's TV casing is the narrow brass casing of 0.1.0 (ADR 0014): rails of 28, 22 and 22 pixels and a 60-pixel
--- control column surround the original frame and never enter it. Brass strips cover only the title and footer; the
--- video, the marker bands and the state cells keep their original anchors, sizes and colours.
+-- control column. The top and bottom rails lie over the plain frame's title and footer, so the brass meets the marker
+-- bands (Tomáš, 2026-12-08: no thick strips inside the TV); the video, the marker bands and the state cells keep their
+-- original anchors, sizes and colours.
 local RAIL_TOP, RAIL_BOTTOM, RAIL_LEFT, COLUMN_WIDTH = 28, 22, 22, 60
 local ART = "Interface\\AddOns\\ForeverTV\\art\\"
 -- The settings drawer's atlas rectangles { atlas, left, top, right, bottom } in pixels; tools/TVArt/README.md has the
@@ -405,20 +455,20 @@ local function CreateTVSkin()
     end
 
     local top = Panel()
-    top:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -RAIL_LEFT, 0)
-    top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", COLUMN_WIDTH, 0)
+    top:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -RAIL_LEFT, -TITLE_HEIGHT)
+    top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", COLUMN_WIDTH, -TITLE_HEIGHT)
     top:SetHeight(RAIL_TOP)
     local bottom = Panel()
-    bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -RAIL_LEFT, 0)
-    bottom:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", COLUMN_WIDTH, 0)
+    bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -RAIL_LEFT, FOOTER_HEIGHT)
+    bottom:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", COLUMN_WIDTH, FOOTER_HEIGHT)
     bottom:SetHeight(RAIL_BOTTOM)
     local left = Panel()
-    left:SetPoint("TOPRIGHT", frame, "TOPLEFT", 0, 0)
-    left:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", 0, 0)
+    left:SetPoint("TOPRIGHT", frame, "TOPLEFT", 0, -TITLE_HEIGHT)
+    left:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", 0, FOOTER_HEIGHT)
     left:SetWidth(RAIL_LEFT)
     local column = Panel()
-    column:SetPoint("TOPLEFT", frame, "TOPRIGHT", 0, 0)
-    column:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", 0, 0)
+    column:SetPoint("TOPLEFT", frame, "TOPRIGHT", 0, -TITLE_HEIGHT)
+    column:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", 0, FOOTER_HEIGHT)
     column:SetWidth(COLUMN_WIDTH)
 
     local function Horizontal(rail, y, height)
@@ -437,19 +487,10 @@ local function CreateTVSkin()
     Horizontal(top, 0, RAIL_TOP)
     Horizontal(bottom, 32, RAIL_BOTTOM)
 
-    local titleBezel = Art(skin, "rails", 22 / 256, 196 / 256, 0, 28 / 128)
-    titleBezel:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-    titleBezel:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-    titleBezel:SetHeight(TITLE_HEIGHT)
-    local footerBezel = Art(skin, "rails", 22 / 256, 196 / 256, 32 / 128, 54 / 128)
-    footerBezel:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-    footerBezel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-    footerBezel:SetHeight(FOOTER_HEIGHT)
-
     local side = Art(left, "rails", 0, 22 / 256, 64 / 128, 1)
     side:SetAllPoints(left)
 
-    -- At the minimum frame height (195), 124 + 64 fixed pixels leave a 7-pixel middle.
+    -- At the minimum frame height (243, column 195), 124 + 64 fixed pixels leave a 7-pixel middle.
     -- Controls and speaker keep their dimensions; only a pixel-identical brass row stretches.
     local controls = Art(column, "controls", 0, 60 / 64, 0, 124 / 256)
     controls:SetPoint("TOPLEFT", column, "TOPLEFT", 0, 0)
@@ -508,7 +549,7 @@ local function CreateTVSkin()
     local noSignal = skin:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     noSignal:SetPoint("CENTER", frame, "CENTER", 0, 0)
     noSignal:SetTextColor(PHOSPHOR[1], PHOSPHOR[2], PHOSPHOR[3], 0.55)
-    noSignal:SetText("NO SIGNAL\nStart the Gazzik's TV app (ForeverTV).")
+    noSignal:SetText("NO SIGNAL\nStart the Gazzik's TV app (ForeverTV)\n" .. MIN_APP_VERSION .. " or newer.")
 
     -- TUNE, the volume knob and the power switch stand one under another in the column's top 124 pixels, so that
     -- they stay clear of the speaker grille even at the minimum frame height.
@@ -636,7 +677,7 @@ local function CreateTVSkin()
     -- the drawer opens and shuts at once.
     local slot = CreateFrame("Frame", "ForeverTVDrawerSlot", skin)
     -- The column's painting ends 3 pixels before its edge; the slot starts there, so the drawer meets the brass.
-    slot:SetPoint("TOPLEFT", frame, "TOPRIGHT", COLUMN_WIDTH - DRAWER_TUCK, DRAWER_TOP)
+    slot:SetPoint("TOPLEFT", frame, "TOPRIGHT", COLUMN_WIDTH - DRAWER_TUCK, DRAWER_TOP - TITLE_HEIGHT)
     slot:SetSize(2 * BOARD_WIDTH + DRAWER_TUCK, BOARD_HEIGHT)
     local slides = slot.SetClipsChildren and true or false
     if slides then slot:SetClipsChildren(true) end
@@ -796,7 +837,8 @@ local function CreateTVSkin()
         if bay:IsShown() then RatStep(elapsed) end
     end)
 
-    -- The board: four DIP switches, a SIZE jumper and a RESET pad, each with its silkscreen label.
+    -- The board: four DIP switches, a SIZE jumper with the CC switch beside it and a RESET pad, each with its silkscreen
+    -- label.
     local function Label(parent, text, x, y)
         local label = parent:CreateFontString(nil, "OVERLAY")
         label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 6)
@@ -818,8 +860,9 @@ local function CreateTVSkin()
         end
     end
 
-    local function Switch(text, x, tip, get, set)
-        local switch = Button(boardParts, "dipUp", x - 6, 32)
+    local function Switch(text, x, tip, get, set, y)
+        y = y or 32
+        local switch = Button(boardParts, "dipUp", x - 6, y)
         switch.get = get
         switch:SetScript("OnClick", function()
             Click()
@@ -827,9 +870,10 @@ local function CreateTVSkin()
             ShowSwitches()
         end)
         Tooltip(switch, tip)
-        Label(boardParts, text, x, 58)
+        Label(boardParts, text, x, y + 26)
         table.insert(switches, switch)
     end
+    table.insert(subtitlesListeners, function() if slot:IsShown() then ShowSwitches() end end)
 
     Switch("LOCK", 24, "LOCK: up keeps the TV where it is (no moving, no resizing)",
         function() return ForeverTVDB.locked and true or false end,
@@ -848,6 +892,11 @@ local function CreateTVSkin()
                 ApplySkin()
             end
         end)
+
+    -- CC beside the SIZE jumper, its label in the row of S, M and L.
+    Switch("CC", 86, "CC: up shows YouTube subtitles (/ftv cc)",
+        function() return ForeverTVDB.cc and true or false end,
+        function(on) SetSubtitles(on) end, 100)
 
     -- The SIZE jumper: three pin pairs for the picture sizes; the cap sits on the one that matches.
     local pins = Button(boardParts, "pins", 33, 97)
@@ -958,7 +1007,7 @@ do
     local PANEL_WIDTH, ROW = 132, 24
     local panel = CreateFrame("Frame", "ForeverTVSettings", frame)
     settingsPanel = panel
-    panel:SetSize(PANEL_WIDTH, 7 * ROW + 12)
+    panel:SetSize(PANEL_WIDTH, 8 * ROW + 12)
     panel:SetFrameLevel(frame:GetFrameLevel() + 20)
     panel:EnableMouse(true)
     panel:Hide()
@@ -983,9 +1032,10 @@ do
     local function OnOff(on) return on and "on" or "off" end
     buttons.lock = Row(1, 0, PANEL_WIDTH - 12, function() ForeverTVDB.locked = (not ForeverTVDB.locked) or nil end)
     buttons.tips = Row(2, 0, PANEL_WIDTH - 12, function() ForeverTVDB.noTips = (not ForeverTVDB.noTips) or nil end)
+    buttons.cc = Row(3, 0, PANEL_WIDTH - 12, function() SetSubtitles(not ForeverTVDB.cc) end)
     buttons.sizes = {}
     for index, size in ipairs(SIZES) do
-        local button = Row(3, (index - 1) * 41, 38, function()
+        local button = Row(4, (index - 1) * 41, 38, function()
             if Locked() then return end
             frame:SetSize(size[2] + 2 * BAND, size[3] + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND)
             SavePlace()
@@ -993,20 +1043,22 @@ do
         button:SetText(size[1])
         buttons.sizes[index] = button
     end
-    buttons.reset = Row(4, 0, PANEL_WIDTH - 12, function() if not Locked() then ResetPlace() end end)
+    buttons.reset = Row(5, 0, PANEL_WIDTH - 12, function() if not Locked() then ResetPlace() end end)
     buttons.reset:SetText("Reset")
-    buttons.casing = Row(5, 0, PANEL_WIDTH - 12, function()
+    buttons.casing = Row(6, 0, PANEL_WIDTH - 12, function()
         ForeverTVDB.skin = "tv"
         ApplySkin()
     end)
     buttons.casing:SetText("TV casing")
-    buttons.close = Row(6, 0, PANEL_WIDTH - 12, function() panel:Hide() end)
+    buttons.close = Row(7, 0, PANEL_WIDTH - 12, function() panel:Hide() end)
     buttons.close:SetText("Close")
 
     panel.Update = function()
         buttons.lock:SetText("Lock: " .. OnOff(ForeverTVDB.locked))
         buttons.tips:SetText("Tooltips: " .. OnOff(not ForeverTVDB.noTips))
+        buttons.cc:SetText("Subtitles: " .. OnOff(ForeverTVDB.cc))
     end
+    table.insert(subtitlesListeners, function() if panel:IsShown() then panel.Update() end end)
     panel.buttons = buttons
 
     -- Right of the frame, or left of it when the frame is near the screen's right edge.
@@ -1045,10 +1097,13 @@ local function Restore()
         if width > maxWidth then width = maxWidth end
         if height > maxHeight then height = maxHeight end
     end
+    -- A frame saved before the minimum grew (0.3.0) is raised to it, so the casing's column fits.
+    local minWidth, minHeight = MIN_VIDEO_WIDTH + 2 * BAND, MIN_VIDEO_HEIGHT + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND
+    if width < minWidth then width = minWidth end
+    if height < minHeight then height = minHeight end
     frame:SetSize(width, height)
     if frame.SetResizeBounds then
-        frame:SetResizeBounds(MIN_VIDEO_WIDTH + 2 * BAND, MIN_VIDEO_HEIGHT + TITLE_HEIGHT + FOOTER_HEIGHT + 2 * BAND,
-            maxWidth, maxHeight)
+        frame:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
     end
     frame:ClearAllPoints()
     if db.left and db.top then
@@ -1059,6 +1114,7 @@ local function Restore()
     Refresh()
     ShowPlayState()
     ShowVolume(false)
+    ShowSubtitles()
     ApplySkin()
     if db.shown then frame:Show() end
 end
@@ -1101,6 +1157,13 @@ SlashCmdList["FOREVERTV"] = function(message)
         end
         DEFAULT_CHAT_FRAME:AddMessage(TITLE .. ": volume " .. CurrentVolume() .. " / " .. VOLUME_STEPS
             .. " (/ftv vol 0-" .. VOLUME_STEPS .. ", + or -)")
+    elseif command == "cc" or command == "cc on" or command == "cc off" then
+        if command == "cc" then
+            SetSubtitles(not ForeverTVDB.cc)
+        else
+            SetSubtitles(command == "cc on")
+        end
+        DEFAULT_CHAT_FRAME:AddMessage(TITLE .. ": subtitles " .. (ForeverTVDB.cc and "on" or "off") .. " (/ftv cc)")
     elseif command == "reset" then
         ResetPlace()
         DEFAULT_CHAT_FRAME:AddMessage(TITLE .. ": default size, back in the middle of the screen.")
