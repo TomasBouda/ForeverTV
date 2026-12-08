@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Features
+- Tray menu: **Subtitles** switches YouTube subtitles on or off; they are off by default.
+
+### Changes
+- Videos no longer show subtitles unless you turn them on.
+
+### Bug fixes
+- None.
+
 ## 0.2.0 — 2026-11-30
 
 ### Features

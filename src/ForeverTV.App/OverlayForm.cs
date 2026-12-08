@@ -33,6 +33,7 @@ internal sealed class OverlayForm : Form
     private const string Origin = "https://forevertv.local";
 
     private bool _muted;
+    private bool _subtitles;
     private readonly System.Windows.Forms.Timer _repaint = new() { Interval = 50 };
     private string _stats = "";
     private bool _playing = true;
@@ -44,9 +45,10 @@ internal sealed class OverlayForm : Form
     private int _sweep;
     private bool _topmost;
 
-    public OverlayForm(bool muted)
+    public OverlayForm(bool muted, bool subtitles)
     {
         _muted = muted;
+        _subtitles = subtitles;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -130,6 +132,13 @@ internal sealed class OverlayForm : Form
         if (_pageReady && _view?.CoreWebView2 is { } core) _ = core.ExecuteScriptAsync(muted ? "command('mute')" : "command('unMute')");
     }
 
+    /// <summary>Shows or hides YouTube's subtitles in the current and later videos.</summary>
+    public void SetSubtitles(bool subtitles)
+    {
+        _subtitles = subtitles;
+        if (_pageReady && _view?.CoreWebView2 is { } core) _ = core.ExecuteScriptAsync($"setCaptions({(subtitles ? "true" : "false")})");
+    }
+
     /// <summary>
     /// The YouTube player volume, 0 to 100. Kept across videos; the page applies it whenever it sends play or pause.
     /// With <paramref name="show"/> the page shows the VOL bar over the video for 2 s.
@@ -144,9 +153,10 @@ internal sealed class OverlayForm : Form
     private void LoadCurrent()
     {
         if (!_pageReady || _current is null || _view?.CoreWebView2 is not { } core) return;
-        var url = _current.EmbedUrl(Origin, _muted);
+        var url = _current.EmbedUrl(Origin, _muted, _subtitles);
         Status?.Invoke($"Loading video {_current.VideoId} at {_current.StartSeconds} s");
         if (_volume is { } volume) _ = core.ExecuteScriptAsync($"setVolume({volume}, false)");
+        _ = core.ExecuteScriptAsync($"setCaptions({(_subtitles ? "true" : "false")})");
         _ = core.ExecuteScriptAsync($"loadVideo({JsonSerializer.Serialize(url)}, {(_playing ? "true" : "false")})");
     }
 
@@ -285,7 +295,7 @@ internal sealed class OverlayForm : Form
         }
     }
 
-    // The app calls loadVideo, setPlaying, setVolume and command. The player ignores commands until it is ready, so the wanted
+    // The app calls loadVideo, setPlaying, setVolume, setCaptions and command. The player ignores commands until it is ready, so the wanted
     // state is sent again for a few seconds after the iframe loads and after every change.
     private const string PlayerPage = """
         <!DOCTYPE html>
@@ -300,7 +310,7 @@ internal sealed class OverlayForm : Form
         <iframe id="player" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
         <div id="osd">VOL&nbsp;<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <script>
-        let wanted = true, wantedVolume = null, lastState = null, lastTitle = null;
+        let wanted = true, wantedVolume = null, wantedCaptions = false, lastState = null, lastTitle = null;
         const player = document.getElementById('player');
         const report = (kind, value) => window.chrome.webview.postMessage(JSON.stringify({ kind, value }));
         function command(func, args) {
@@ -309,7 +319,12 @@ internal sealed class OverlayForm : Form
         function send() {
           command(wanted ? 'playVideo' : 'pauseVideo');
           if (wantedVolume !== null) command('setVolume', [wantedVolume]);
+          applyCaptions();
         }
+        // cc_load_policy=0 is only a hint: a video with forced or remembered captions loads the module anyway, often after
+        // playback starts, so it is unloaded again whenever the player reports a module (onApiChange) or starts playing.
+        function applyCaptions() { command(wantedCaptions ? 'loadModule' : 'unloadModule', ['captions']); }
+        function setCaptions(on) { wantedCaptions = on; sendForAWhile(); }
         function sendForAWhile() { [0, 500, 1500, 3000].forEach(delay => setTimeout(send, delay)); }
         function setPlaying(playing) { wanted = playing; sendForAWhile(); }
         // The VOL bar of an old set's on-screen display: ten segments over the video for 2 s (ADR 0013).
@@ -331,9 +346,11 @@ internal sealed class OverlayForm : Form
           let data;
           try { data = JSON.parse(event.data); } catch { return; }
           if (data.event === 'onError') { report('error', data.info); return; }
+          if (data.event === 'onApiChange') { applyCaptions(); return; }
           const info = data.info || {};
           if (typeof info.playerState === 'number' && info.playerState !== lastState) {
             lastState = info.playerState;
+            if (info.playerState === 1) applyCaptions();
             report('state', names[info.playerState] || String(info.playerState));
           }
           const title = info.videoData && info.videoData.title;

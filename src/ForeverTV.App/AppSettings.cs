@@ -11,6 +11,9 @@ internal sealed class AppSettings
     public int Port { get; set; } = DefaultPort;
     public string Token { get; set; } = "";
     public bool Muted { get; set; }
+
+    /// <summary>YouTube subtitles in the video; off unless chosen in the tray menu (ADR 0015).</summary>
+    public bool Subtitles { get; set; }
     public List<RecentVideo> Recent { get; set; } = [];
 
     /// <summary>%LOCALAPPDATA%\ForeverTV, or FOREVERTV_HOME for a test run that must not touch the real one.</summary>

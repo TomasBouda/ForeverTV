@@ -42,7 +42,7 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
-        var overlay = new OverlayForm(settings.Muted);
+        var overlay = new OverlayForm(settings.Muted, settings.Subtitles);
         overlay.Status += Report;
         var locator = new GameWindowLocator();
         var capture = new GdiRegionCapture();
@@ -165,6 +165,13 @@ internal static class Program
                 settings.Save();
                 overlay.SetMuted(settings.Muted);
             }) { Checked = settings.Muted });
+            menu.Items.Add(new ToolStripMenuItem("Subtitles", null, (_, _) =>
+            {
+                settings.Subtitles = !settings.Subtitles;
+                settings.Save();
+                Report($"Subtitles {(settings.Subtitles ? "on" : "off")} (tray)");
+                overlay.SetSubtitles(settings.Subtitles);
+            }) { Checked = settings.Subtitles });
             menu.Items.Add(new ToolStripMenuItem("Paste YouTube link", null, (_, _) => PasteLink()));
             var recent = new ToolStripMenuItem("Recent videos") { Enabled = settings.Recent.Count > 0 };
             foreach (var video in settings.Recent)

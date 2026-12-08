@@ -14,3 +14,4 @@
 - [0012. The service hatch: a settings board and a rat in a wheel](0012-service-hatch-and-rat.md)
 - [0013. The speaker sets the volume, sent in a second colour cell](0013-volume-from-the-speaker.md)
 - [0014. Back to the narrow brass casing; the settings slide out in a drawer](0014-narrow-brass-casing-and-settings-drawer.md)
+- [0015. YouTube subtitles are off by default, with a tray switch](0015-subtitles-off-by-default.md)

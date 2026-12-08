@@ -30,7 +30,7 @@ dotnet run --project src/ForeverTV.App -- --video https://youtu.be/dQw4w9WgXcQ
 ```
 
 The app sits in the tray (see [ADR 0006](docs/decisions/0006-tray-app-with-local-api.md)). Tray menu: Play/Pause,
-Mute, Paste YouTube link (takes the clipboard or asks), Recent videos, Pair browser, Start with Windows (off by
+Mute, Subtitles (off by default), Paste YouTube link (takes the clipboard or asks), Recent videos, Pair browser, Start with Windows (off by
 default), Logs, Exit. A left click on the icon toggles pause. Starting the app again with a link hands the link to
 the running app. A video sent while the TV frame is hidden waits paused until you open it with `/ftv`.
 

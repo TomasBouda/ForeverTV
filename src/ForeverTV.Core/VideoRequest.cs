@@ -74,13 +74,17 @@ public sealed record VideoRequest(string VideoId, int StartSeconds = 0, string? 
         }
     }
 
-    /// <summary>The embed address the player page loads.</summary>
-    public string EmbedUrl(string origin, bool muted)
+    /// <summary>
+    /// The embed address the player page loads. Subtitles off asks for cc_load_policy=0, which YouTube does not always
+    /// honour, so the player page also unloads the captions module (ADR 0015).
+    /// </summary>
+    public string EmbedUrl(string origin, bool muted, bool subtitles = false)
     {
         var url = $"https://www.youtube.com/embed/{VideoId}?autoplay=1&enablejsapi=1&origin={Uri.EscapeDataString(origin)}";
         if (StartSeconds > 0) url += $"&start={StartSeconds.ToString(CultureInfo.InvariantCulture)}";
         if (PlaylistId is not null) url += $"&list={PlaylistId}";
         if (muted) url += "&mute=1";
+        url += subtitles ? "&cc_load_policy=1" : "&cc_load_policy=0";
         return url;
     }
 

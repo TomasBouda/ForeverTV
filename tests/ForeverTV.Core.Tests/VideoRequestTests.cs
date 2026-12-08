@@ -48,7 +48,14 @@ public class VideoRequestTests
     public void Builds_the_embed_address()
     {
         var url = new VideoRequest("dQw4w9WgXcQ", 90, "PLabc").EmbedUrl("https://forevertv.local", muted: true);
-        Assert.Equal("https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&enablejsapi=1&origin=https%3A%2F%2Fforevertv.local&start=90&list=PLabc&mute=1", url);
+        Assert.Equal("https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&enablejsapi=1&origin=https%3A%2F%2Fforevertv.local&start=90&list=PLabc&mute=1&cc_load_policy=0", url);
+    }
+
+    [Fact]
+    public void Asks_for_subtitles_only_when_they_are_on()
+    {
+        Assert.EndsWith("&cc_load_policy=1", new VideoRequest("dQw4w9WgXcQ").EmbedUrl("https://forevertv.local", muted: false, subtitles: true));
+        Assert.EndsWith("&cc_load_policy=0", new VideoRequest("dQw4w9WgXcQ").EmbedUrl("https://forevertv.local", muted: false));
     }
 }
 
