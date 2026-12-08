@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- The one version of app, addon and extension (tools/*.ps1 read it). A working build shows 0.2.0-dev+<short
          commit>, a nightly 0.2.0-nightly.<short commit>, a build of the tag v0.2.0 just 0.2.0 (StampBuildVersion). -->
-    <VersionPrefix>0.2.0</VersionPrefix>
+    <VersionPrefix>0.3.0</VersionPrefix>
     <DebugType>embedded</DebugType>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Nullable>enable</Nullable>
