@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (prototype)
 - **Date:** 2026-12-08
+- **Protocol 3:** [0018](0018-skip-keys.md)
 - **Extends:** [0002](0002-play-state-in-a-marker-cell.md), [0013](0013-volume-from-the-speaker.md) (a third cell in
   the same band)
 

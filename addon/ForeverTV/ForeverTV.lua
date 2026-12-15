@@ -1,6 +1,6 @@
 -- Gazzik's TV (the ForeverTV addon; ADR 0011 keeps the folder, ForeverTVDB and /ftv). Draws a frame with four corner markers; the desktop app finds them on the screen and lays its
 -- click-through video window over the black area, so clicks on the video land here, also in combat. The only thing
--- the app reads besides the position are the play state, volume, protocol and subtitle cells right of the top-left
+-- the app reads besides the position are the play state, volume, protocol, subtitle and skip cells right of the top-left
 -- marker. No game data
 -- is read or shown to the app.
 
@@ -20,6 +20,11 @@ local MAGENTA, GREEN, CYAN = { 1, 0, 1 }, { 0, 1, 0 }, { 0, 1, 1 }
 local PLAY_BUTTON_WIDTH = 64
 local VOLUME_BUTTON_WIDTH = 64
 local GEAR_BUTTON_WIDTH = 24
+-- The skip keys (ADR 0018): label, seconds, tooltip.
+local SKIPS = {
+    { "-1m", -60, "Back 1 minute" }, { "-10s", -10, "Back 10 seconds" },
+    { "+10s", 10, "Forward 10 seconds" }, { "+1m", 60, "Forward 1 minute" },
+}
 -- Picture sizes of the SIZE jumper and the plain frame's settings: name, video width, video height.
 local SIZES = { { "S", 480, 270 }, { "M", 640, 360 }, { "L", 960, 540 } }
 
@@ -151,14 +156,98 @@ local function Locked()
     return ForeverTVDB and ForeverTVDB.locked
 end
 
+-- Tooltips must never cover a corner marker: the app would lose the TV and pause the video (reported on CurseForge,
+-- 2026-12-14: at the screen's right edge the game pushes a tooltip back over the TV). So the addon places its own
+-- tooltips: beside the control where that is on the screen and clear of the frame, else beside the whole frame, and
+-- none when no side has room. One frame unit is one physical pixel (ApplyScale); the rest is converted to it.
+local function Measure(value, fallback)
+    if issecretvalue and issecretvalue(value) then return fallback end
+    if type(value) ~= "number" or value <= 0 then return fallback end
+    return value
+end
+
+local function Edges(region)
+    local left, right, top, bottom = region:GetLeft(), region:GetRight(), region:GetTop(), region:GetBottom()
+    if not left or not right or not top or not bottom then return nil end
+    local scale = region:GetEffectiveScale() / frame:GetEffectiveScale()
+    return { left = left * scale, right = right * scale, top = top * scale, bottom = bottom * scale }
+end
+
+local TIP_GAP = 4
+local TIP_SIDES = { "right", "above", "below", "left" }
+
+local function PlaceTip(owner)
+    local screenWidth, screenHeight = GetPhysicalScreenSize()
+    local control = Edges(owner)
+    if not control or not screenWidth or screenWidth <= 0 then
+        GameTooltip:Hide()
+        return
+    end
+    -- A hidden TV has no markers to keep clear of.
+    local tv = frame:IsShown() and Edges(frame) or nil
+    local scale = GameTooltip:GetEffectiveScale() / frame:GetEffectiveScale()
+    local width, height = Measure(GameTooltip:GetWidth(), 260) * scale, Measure(GameTooltip:GetHeight(), 80) * scale
+
+    local function Try(side, box)
+        local x = math.max(0, math.min((control.left + control.right - width) / 2, screenWidth - width))
+        local y = math.min(control.top + height, screenHeight)
+        if side == "right" then
+            x = box.right + TIP_GAP
+        elseif side == "left" then
+            x = box.left - TIP_GAP - width
+        elseif side == "above" then
+            y = box.top + TIP_GAP + height
+        else
+            y = box.bottom - TIP_GAP
+        end
+        if x < 0 or x + width > screenWidth or y > screenHeight or y - height < 0 then return false end
+        if tv and x < tv.right and x + width > tv.left and y > tv.bottom and y - height < tv.top then return false end
+        GameTooltip:ClearAllPoints()
+        GameTooltip:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+        return true
+    end
+
+    for _, side in ipairs(TIP_SIDES) do
+        if Try(side, control) then return end
+    end
+    if tv then
+        local both = {
+            left = math.min(tv.left, control.left), right = math.max(tv.right, control.right),
+            top = math.max(tv.top, control.top), bottom = math.min(tv.bottom, control.bottom),
+        }
+        -- A control inside the frame: the nearer of above and below first.
+        local near, far = "below", "above"
+        if control.top + control.bottom > tv.top + tv.bottom then near, far = "above", "below" end
+        if Try(near, both) or Try(far, both) or Try("right", both) or Try("left", both) then return end
+    end
+    GameTooltip:Hide()
+end
+
+-- A tooltip of this addon: the heading, then lines { text, red, green, blue }.
+local function ShowTip(owner, heading, lines)
+    if ForeverTVDB.noTips then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+    GameTooltip:SetText(heading)
+    for _, line in ipairs(lines or {}) do GameTooltip:AddLine(line[1], line[2], line[3], line[4]) end
+    GameTooltip:Show()
+    PlaceTip(owner)
+end
+
+-- The TV moves or grows under a tooltip that stays where it was.
+local function HideTip()
+    GameTooltip:Hide()
+end
+
 local function StartSizing()
     if Locked() then return end
+    HideTip()
     frame.sizing = true
     frame:StartSizing("BOTTOMRIGHT")
 end
 
 local function StartMoving()
     if Locked() then return end
+    HideTip()
     frame.moving = true
     frame:StartMoving()
 end
@@ -266,9 +355,9 @@ volumeHolder:Hide()
 -- The third cell right of the top-left marker carries the protocol number (ADR 0016): blue 55 + 20 per number, no red
 -- or green, so it is never a marker colour. Must match MarkerDetector.ReadProtocol and Compatibility.AppProtocol: raise it
 -- whenever what the addon draws for the app changes, so an old app or addon warns instead of misreading.
-local PROTOCOL = 2
+local PROTOCOL = 3
 -- The first app version that reads this protocol; the NO SIGNAL screen names it.
-local MIN_APP_VERSION = "0.3.0"
+local MIN_APP_VERSION = "0.4.0"
 local protocolHolder = CreateFrame("Frame", nil, frame)
 protocolHolder:SetFrameLevel(frame:GetFrameLevel() + 10)
 protocolHolder:SetSize(CELL, CELL)
@@ -309,6 +398,26 @@ local function SetSubtitles(on)
     ShowSubtitles()
 end
 
+-- The fifth cell carries the skips (ADR 0018): a running total of 10-second steps, modulo 64, as two octal digits, red
+-- and green 80 + 25 per digit, no blue, so it is never a marker colour. Must match MarkerDetector.ReadSkip. The app skips
+-- by the change of the total, so quick presses add up; it starts at 0 in every session and is always shown.
+local SKIP_STEP, SKIP_TOTALS = 10, 64
+local skipTotal = 0
+local skipHolder = CreateFrame("Frame", nil, frame)
+skipHolder:SetFrameLevel(frame:GetFrameLevel() + 10)
+skipHolder:SetSize(CELL, CELL)
+skipHolder:SetPoint("TOPLEFT", frame, "TOPLEFT", BAND + MARKER_WIDTH + 4 * CELL, -TITLE_HEIGHT)
+local skipCell = skipHolder:CreateTexture(nil, "OVERLAY")
+skipCell:SetAllPoints(skipHolder)
+
+local function Skip(seconds)
+    local total = skipTotal + math.floor(seconds / SKIP_STEP + 0.5)
+    skipTotal = total - SKIP_TOTALS * math.floor(total / SKIP_TOTALS)
+    local high = math.floor(skipTotal / 8)
+    skipCell:SetColorTexture((80 + 25 * high) / 255, (80 + 25 * (skipTotal - 8 * high)) / 255, 0, 1)
+end
+Skip(0)
+
 -- The casing listens here to refresh the speaker; announce says the change came from the player, not a reload.
 local volumeListeners = {}
 
@@ -334,12 +443,10 @@ local function SetVolume(step)
 end
 
 local function VolumeTip(self)
-    if ForeverTVDB.noTips then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText("Volume " .. CurrentVolume() .. " / " .. VOLUME_STEPS)
-    GameTooltip:AddLine("Left click or wheel up: louder", 1, 1, 1)
-    GameTooltip:AddLine("Right click or wheel down: quieter", 1, 1, 1)
-    GameTooltip:Show()
+    ShowTip(self, "Volume " .. CurrentVolume() .. " / " .. VOLUME_STEPS, {
+        { "Left click or wheel up: louder", 1, 1, 1 },
+        { "Right click or wheel down: quieter", 1, 1, 1 },
+    })
 end
 
 local function VolumeClick(_, button)
@@ -370,6 +477,24 @@ end)
 playButton:SetScript("OnClick", function()
     SetPaused(not ForeverTVDB.paused)
 end)
+
+-- The plain frame's skip buttons, in the footer left of the grip; the casing has its keys on the bottom rail.
+local SKIP_BUTTON_WIDTH = 38
+local skipButtons = {}
+for index, skip in ipairs(SKIPS) do
+    local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    button:SetSize(SKIP_BUTTON_WIDTH, FOOTER_HEIGHT - 4)
+    button:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(FOOTER_HEIGHT + 4 + (4 - index) * (SKIP_BUTTON_WIDTH + 2)), 2)
+    button:SetText(skip[1])
+    button:SetScript("OnClick", function() Skip(skip[2]) end)
+    button:SetScript("OnEnter", function(self) ShowTip(self, skip[3]) end)
+    button:SetScript("OnLeave", HideTip)
+    skipButtons[index] = button
+end
+footer:SetPoint("RIGHT", frame, "BOTTOMRIGHT", -(FOOTER_HEIGHT + 4 + 4 * (SKIP_BUTTON_WIDTH + 2) + 4), FOOTER_HEIGHT / 2)
+footer:SetJustifyH("LEFT")
+footer:SetWordWrap(false)
+
 Marker("TOPRIGHT", -BAND, -TITLE_HEIGHT, GREEN, CYAN, MAGENTA)
 Marker("BOTTOMLEFT", BAND, FOOTER_HEIGHT, CYAN, MAGENTA, GREEN)
 Marker("BOTTOMRIGHT", -BAND, FOOTER_HEIGHT, MAGENTA, CYAN, GREEN)
@@ -407,6 +532,98 @@ local function Serial()
 end
 
 local ApplySkin
+
+local function ToggleTV()
+    if frame:IsShown() then frame:Hide() else frame:Show() end
+end
+
+-- The minimap button (ADR 0019): a click turns the TV on or off, a right click plays or pauses, dragging moves the
+-- button round the minimap's edge. `/ftv minimap` hides it. A plain button without a library, like Forever Gather's.
+local minimapButton
+
+local function PlaceMinimapButton()
+    if not minimapButton then return end
+    if ForeverTVDB.noMinimap then
+        minimapButton:Hide()
+        return
+    end
+    local angle = math.rad(ForeverTVDB.minimapAngle or 215)
+    local radius = Minimap:GetWidth() / 2 + 5
+    minimapButton:ClearAllPoints()
+    minimapButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+    minimapButton:Show()
+end
+
+local function SetMinimapButton(on)
+    ForeverTVDB.noMinimap = (not on) or nil
+    PlaceMinimapButton()
+end
+
+local function CreateMinimapButton()
+    if minimapButton or not Minimap then return end
+    local button = CreateFrame("Button", "ForeverTVMinimapButton", Minimap)
+    minimapButton = button
+    button:SetSize(31, 31)
+    button:SetFrameStrata("MEDIUM")
+    button:SetFrameLevel(8)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:RegisterForDrag("LeftButton")
+    local border = button:CreateTexture(nil, "OVERLAY")
+    border:SetSize(53, 53)
+    border:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    local icon = button:CreateTexture(nil, "BACKGROUND")
+    icon:SetTexture(ART .. "icon")
+    icon:SetSize(20, 20)
+    -- The ring is not in the middle of its texture or of the button.
+    icon:SetPoint("CENTER", border, "TOPLEFT", 18, -16)
+    if icon.SetMask then
+        icon:SetSize(24, 24)
+        icon:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    end
+    if button.SetHighlightTexture then
+        button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    end
+    button:SetScript("OnClick", function(_, mouse)
+        if mouse == "RightButton" then SetPaused(not ForeverTVDB.paused) else ToggleTV() end
+    end)
+    local function Follow()
+        local centreX, centreY = Minimap:GetCenter()
+        local cursorX, cursorY = GetCursorPosition()
+        if not centreX or not cursorX then return end
+        local scale = Minimap:GetEffectiveScale()
+        local x, y = cursorX / scale - centreX, cursorY / scale - centreY
+        local atan2 = math.atan2 or math.atan
+        ForeverTVDB.minimapAngle = math.deg(atan2(y, x))
+        PlaceMinimapButton()
+    end
+    button:SetScript("OnDragStart", function(self)
+        HideTip()
+        self:SetScript("OnUpdate", Follow)
+    end)
+    button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    button:SetScript("OnEnter", function(self)
+        ShowTip(self, TITLE, {
+            { "Click: turn the TV on or off", 1, 1, 1 },
+            { "Right click: play or pause", 1, 1, 1 },
+            { "Drag: move this button. /ftv minimap hides it.", 0.8, 0.8, 0.8 },
+        })
+    end)
+    button:SetScript("OnLeave", HideTip)
+    PlaceMinimapButton()
+end
+
+-- Keys (Bindings.xml); none is bound until the player picks one.
+BINDING_HEADER_FOREVERTV = TITLE
+BINDING_NAME_FOREVERTV_TOGGLE = "Turn the TV on or off"
+BINDING_NAME_FOREVERTV_PLAY = "Play or pause"
+BINDING_NAME_FOREVERTV_BACK60 = SKIPS[1][3]
+BINDING_NAME_FOREVERTV_BACK10 = SKIPS[2][3]
+BINDING_NAME_FOREVERTV_FORWARD10 = SKIPS[3][3]
+BINDING_NAME_FOREVERTV_FORWARD60 = SKIPS[4][3]
+function ForeverTV_Toggle() ToggleTV() end
+function ForeverTV_PlayPause() SetPaused(not ForeverTVDB.paused) end
+function ForeverTV_Skip(seconds) Skip(seconds) end
 
 local function CreateTVSkin()
     local skin = CreateFrame("Frame", "ForeverTVSkin", frame)
@@ -506,10 +723,7 @@ local function CreateTVSkin()
 
     local function Tooltip(control, text)
         control:SetScript("OnEnter", function(self)
-            if ForeverTVDB.noTips then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(text)
-            GameTooltip:Show()
+            ShowTip(self, text)
         end)
         control:SetScript("OnLeave", function() GameTooltip:Hide() end)
         control:SetScript("OnHide", function(self)
@@ -535,13 +749,11 @@ local function CreateTVSkin()
     brand:SetShadowOffset(0, -1)
     brand:SetText(TITLE)
     badge:SetScript("OnEnter", function(self)
-        if ForeverTVDB.noTips then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(TITLE)
-        GameTooltip:AddLine(MAKER, 0.8, 0.8, 0.8)
-        GameTooltip:AddLine("S/N " .. Serial(), 0.8, 0.8, 0.8)
-        GameTooltip:AddLine("Price: free. Gazzik is still upset about that.", PHOSPHOR[1], PHOSPHOR[2], PHOSPHOR[3])
-        GameTooltip:Show()
+        ShowTip(self, TITLE, {
+            { MAKER, 0.8, 0.8, 0.8 },
+            { "S/N " .. Serial(), 0.8, 0.8, 0.8 },
+            { "Price: free. Gazzik is still upset about that.", PHOSPHOR[1], PHOSPHOR[2], PHOSPHOR[3] },
+        })
     end)
     badge:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
@@ -583,6 +795,42 @@ local function CreateTVSkin()
         if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
     end)
 
+    -- The skip keys (ADR 0018): four small brass keys in a slot inside the bottom rail, under the middle of the picture.
+    -- keys.tga (tools/TVArt/make-keys.ps1) holds the slot and each key up and pressed; the tooltip names the time.
+    local KEY_WIDTH, KEY_HEIGHT = 24, 12
+    local tray = Draggable(CreateFrame("Frame", "ForeverTVSkipTray", bottom))
+    tray:SetSize(106, 16)
+    tray:SetPoint("TOP", bottom, "TOP", -(COLUMN_WIDTH - RAIL_LEFT) / 2, -3)
+    Art(tray, "keys", 0, 106 / 256, 0, 16 / 128):SetAllPoints(tray)
+    for index, skip in ipairs(SKIPS) do
+        local key = CreateFrame("Button", "ForeverTVSkip" .. index, tray)
+        key:SetSize(KEY_WIDTH, KEY_HEIGHT)
+        key:SetPoint("TOPLEFT", tray, "TOPLEFT", 2 + (index - 1) * (KEY_WIDTH + 2), -2)
+        local u = (index - 1) * 32
+        local face = Art(key, "keys", u / 256, (u + KEY_WIDTH) / 256, 32 / 128, (32 + KEY_HEIGHT) / 128)
+        face:SetAllPoints(key)
+        -- The same key added on top as a faint glow under the mouse, like the volume knob's.
+        local glow = key:CreateTexture(nil, "HIGHLIGHT")
+        glow:SetTexture(ART .. "keys")
+        glow:SetAllPoints(key)
+        glow:SetBlendMode("ADD")
+        glow:SetAlpha(0.25)
+        local function Press(down)
+            local v = down and 56 or 32
+            face:SetTexCoord(u / 256, (u + KEY_WIDTH) / 256, v / 128, (v + KEY_HEIGHT) / 128)
+            glow:SetTexCoord(u / 256, (u + KEY_WIDTH) / 256, v / 128, (v + KEY_HEIGHT) / 128)
+        end
+        Press(false)
+        key:SetScript("OnMouseDown", function() Press(true) end)
+        key:SetScript("OnMouseUp", function() Press(false) end)
+        key:SetScript("OnClick", function() Skip(skip[2]) end)
+        Tooltip(key, skip[3])
+        key:SetScript("OnHide", function(self)
+            Press(false)
+            if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+        end)
+    end
+
     -- The volume knob under TUNE (ADR 0013): left click or wheel up is louder, right click or wheel down quieter;
     -- its painted pointer shows the step and the app shows it over the video.
     local speaker = CreateFrame("Button", "ForeverTVVolume", column)
@@ -608,15 +856,7 @@ local function CreateTVSkin()
     speaker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     speaker:EnableMouseWheel(true)
 
-    local function SpeakerTip(self)
-        if ForeverTVDB.noTips then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Volume " .. CurrentVolume() .. " / " .. VOLUME_STEPS)
-        GameTooltip:AddLine("Left click or wheel up: louder", 1, 1, 1)
-        GameTooltip:AddLine("Right click or wheel down: quieter", 1, 1, 1)
-        GameTooltip:Show()
-    end
-    speaker:SetScript("OnEnter", SpeakerTip)
+    speaker:SetScript("OnEnter", VolumeTip)
     speaker:SetScript("OnLeave", function() GameTooltip:Hide() end)
     speaker:SetScript("OnHide", function(self)
         if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
@@ -639,7 +879,7 @@ local function CreateTVSkin()
     -- The app shows the VOL bar in the video (ADR 0013); the casing turns the knob and keeps its tooltip current.
     table.insert(volumeListeners, function(step)
         ShowKnob(step)
-        if GameTooltip:GetOwner() == speaker then SpeakerTip(speaker) end
+        if GameTooltip:GetOwner() == speaker then VolumeTip(speaker) end
     end)
     ShowVolume(false)
 
@@ -985,6 +1225,7 @@ ApplySkin = function()
         if settingsPanel then settingsPanel:Hide() end
         closeButton:Hide()
         footer:Hide()
+        for _, button in ipairs(skipButtons) do button:Hide() end
         grip:Hide()
         waiting:Hide()
         tvSkin:Show()
@@ -996,6 +1237,7 @@ ApplySkin = function()
         gearButton:Show()
         closeButton:Show()
         footer:Show()
+        for _, button in ipairs(skipButtons) do button:Show() end
         grip:Show()
         waiting:Show()
     end
@@ -1007,7 +1249,7 @@ do
     local PANEL_WIDTH, ROW = 132, 24
     local panel = CreateFrame("Frame", "ForeverTVSettings", frame)
     settingsPanel = panel
-    panel:SetSize(PANEL_WIDTH, 8 * ROW + 12)
+    panel:SetSize(PANEL_WIDTH, 9 * ROW + 12)
     panel:SetFrameLevel(frame:GetFrameLevel() + 20)
     panel:EnableMouse(true)
     panel:Hide()
@@ -1043,20 +1285,22 @@ do
         button:SetText(size[1])
         buttons.sizes[index] = button
     end
-    buttons.reset = Row(5, 0, PANEL_WIDTH - 12, function() if not Locked() then ResetPlace() end end)
+    buttons.minimap = Row(5, 0, PANEL_WIDTH - 12, function() SetMinimapButton(ForeverTVDB.noMinimap) end)
+    buttons.reset = Row(6, 0, PANEL_WIDTH - 12, function() if not Locked() then ResetPlace() end end)
     buttons.reset:SetText("Reset")
-    buttons.casing = Row(6, 0, PANEL_WIDTH - 12, function()
+    buttons.casing = Row(7, 0, PANEL_WIDTH - 12, function()
         ForeverTVDB.skin = "tv"
         ApplySkin()
     end)
     buttons.casing:SetText("TV casing")
-    buttons.close = Row(7, 0, PANEL_WIDTH - 12, function() panel:Hide() end)
+    buttons.close = Row(8, 0, PANEL_WIDTH - 12, function() panel:Hide() end)
     buttons.close:SetText("Close")
 
     panel.Update = function()
         buttons.lock:SetText("Lock: " .. OnOff(ForeverTVDB.locked))
         buttons.tips:SetText("Tooltips: " .. OnOff(not ForeverTVDB.noTips))
         buttons.cc:SetText("Subtitles: " .. OnOff(ForeverTVDB.cc))
+        buttons.minimap:SetText("Minimap icon: " .. OnOff(not ForeverTVDB.noMinimap))
     end
     table.insert(subtitlesListeners, function() if panel:IsShown() then panel.Update() end end)
     panel.buttons = buttons
@@ -1078,10 +1322,7 @@ do
         if panel:IsShown() then panel:Hide() else panel:Show() end
     end)
     gearButton:SetScript("OnEnter", function(self)
-        if ForeverTVDB.noTips then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Settings")
-        GameTooltip:Show()
+        ShowTip(self, "Settings")
     end)
     gearButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
@@ -1116,6 +1357,7 @@ local function Restore()
     ShowVolume(false)
     ShowSubtitles()
     ApplySkin()
+    CreateMinimapButton()
     if db.shown then frame:Show() end
 end
 
@@ -1147,7 +1389,13 @@ SLASH_FOREVERTV1 = "/ftv"
 SlashCmdList["FOREVERTV"] = function(message)
     local command = string.lower(message or "")
     local _, _, volume = string.find(command, "^vol%s*(.*)$")
-    if volume then
+    local _, _, skip = string.find(command, "^skip%s+([+-]?%d+)$")
+    if skip then
+        Skip(tonumber(skip))
+    elseif command == "minimap" then
+        SetMinimapButton(ForeverTVDB.noMinimap)
+        DEFAULT_CHAT_FRAME:AddMessage(TITLE .. ": minimap button " .. (ForeverTVDB.noMinimap and "off" or "on") .. " (/ftv minimap)")
+    elseif volume then
         if volume == "+" then
             SetVolume(CurrentVolume() + 1)
         elseif volume == "-" then
@@ -1178,9 +1426,7 @@ SlashCmdList["FOREVERTV"] = function(message)
             ForeverTVDB.skin = "tv"
         end
         ApplySkin()
-    elseif frame:IsShown() then
-        frame:Hide()
     else
-        frame:Show()
+        ToggleTV()
     end
 end

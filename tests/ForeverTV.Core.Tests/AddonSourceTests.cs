@@ -51,7 +51,8 @@ public class AddonSourceTests
         var expected = new Dictionary<string, (int Width, int Height)>
         {
             ["rails"] = (256, 128), ["controls"] = (64, 256), ["antenna"] = (128, 128), ["badge"] = (256, 32),
-            ["switches"] = (128, 128), ["volume"] = (256, 256), ["hatch"] = (512, 256), ["bits"] = (256, 256)
+            ["switches"] = (128, 128), ["volume"] = (256, 256), ["hatch"] = (512, 256), ["bits"] = (256, 256),
+            ["icon"] = (64, 64), ["keys"] = (256, 128)
         };
         var referenced = new HashSet<string>();
         const string prefix = @"Interface\AddOns\ForeverTV\art\";
@@ -60,10 +61,12 @@ public class AddonSourceTests
             var texture = value.Table.Get("texture");
             if (texture.Type != DataType.String) continue;
             if (texture.String == @"Interface\Buttons\UI-OptionsButton") continue; // the game's gear icon
+            if (texture.String == @"Interface\Minimap\MiniMap-TrackingBorder") continue; // the game's minimap button ring
             Assert.StartsWith(prefix, texture.String);
             var name = texture.String[prefix.Length..];
             Assert.True(expected.ContainsKey(name), "Undocumented texture: " + name);
             referenced.Add(name);
+            if (name == "icon") continue; // Shown whole.
             var coordinates = value.Table.Get("texCoords").Table.Values.Select(v => v.Number).ToArray();
             Assert.Equal(4, coordinates.Length);
             Assert.All(coordinates, coordinate => Assert.InRange(coordinate, 0, 1));
@@ -205,10 +208,11 @@ public class AddonSourceTests
             assert(markers == 4)
             for _, object in ipairs(Objects) do
                 if object.kind == "Frame" and object.width == 6 and object.height == 6 then
-                    -- The play state, volume, protocol and subtitles cells.
+                    -- The play state, volume, protocol, subtitles and skip cells.
                     local state = Bounds(object)
                     assert((math.abs(state.left - frame.left - 24) < 0.001 or math.abs(state.left - frame.left - 30) < 0.001
-                            or math.abs(state.left - frame.left - 36) < 0.001 or math.abs(state.left - frame.left - 42) < 0.001)
+                            or math.abs(state.left - frame.left - 36) < 0.001 or math.abs(state.left - frame.left - 42) < 0.001
+                            or math.abs(state.left - frame.left - 48) < 0.001)
                         and math.abs(state.top - frame.top - 26) < 0.001,
                         "State position " .. state.left .. "," .. state.top .. " frame " .. frame.left .. "," .. frame.top)
                 end
@@ -233,7 +237,7 @@ public class AddonSourceTests
             end
             local count = 0
             for _, object in ipairs(plain) do count = count + 1 end
-            assert(count == 8)
+            assert(count == 12)
             for _, object in ipairs(plain) do assert(object:IsShown()) end
             Combat = true
             local geometry = OriginalGeometry()
@@ -431,6 +435,148 @@ public class AddonSourceTests
             panel:Show()
             panel.buttons.cc.scripts.OnClick(panel.buttons.cc)
             assert(ForeverTVDB.cc == true and panel.buttons.cc.text == "Subtitles: on")
+            """);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tooltips_never_cover_the_tv_wherever_it_stands(bool casing)
+    {
+        var script = RunAddon("{ shown = true" + (casing ? ", skin = 'tv'" : "") + " }");
+        script.DoString("""
+            -- The host resolves anchors without scales, so the tooltip gets the frame's own.
+            GameTooltip.scale = ForeverTVFrame:GetEffectiveScale()
+            local shown, hidden = 0, 0
+            local function Check(left, top)
+                ForeverTVFrame:ClearAllPoints()
+                ForeverTVFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left, -top)
+                local tv = Bounds(ForeverTVFrame)
+                for _, object in ipairs(Objects) do
+                    local visible = object
+                    while visible and visible.shown do visible = visible.parent end
+                    if object.scripts.OnEnter and not visible and IsDescendant(object, ForeverTVFrame) then
+                        object.scripts.OnEnter(object)
+                        if GameTooltip:IsShown() then
+                            shown = shown + 1
+                            local tip = Bounds(GameTooltip)
+                            assert(tip.left + tip.width <= tv.left + 0.001 or tip.left >= tv.left + tv.width - 0.001
+                                or tip.top + tip.height <= tv.top + 0.001 or tip.top >= tv.top + tv.height - 0.001,
+                                "tooltip over the TV at " .. left .. "," .. top .. ": " .. GameTooltip.text)
+                            assert(tip.left >= -0.001 and tip.left + tip.width <= 1920.001 and tip.top >= -0.001
+                                and tip.top + tip.height <= 1080.001, "tooltip off the screen: " .. GameTooltip.text)
+                        else
+                            hidden = hidden + 1
+                        end
+                        object.scripts.OnLeave(object)
+                    end
+                end
+            end
+            for _, left in ipairs({ 0, 22, 600, 1208, 1268 }) do
+                for _, top in ipairs({ 0, 40, 330, 640, 660 }) do Check(left, top) end
+            end
+            assert(shown > 100 and hidden == 0, "a default TV always leaves room: " .. shown .. ", " .. hidden)
+            ForeverTVFrame:SetSize(1900, 1060)
+            Check(10, 10)
+            assert(hidden > 0, "no room: no tooltip")
+            """);
+    }
+
+    [Fact]
+    public void Skip_keys_buttons_bindings_and_command_move_the_skip_cell()
+    {
+        var script = RunAddon("{ shown = true }");
+        script.DoString("""
+            local cell
+            for _, object in ipairs(Objects) do
+                if object.kind == "Texture" and object.parent.width == 6 and object.parent.kind == "Frame"
+                    and math.abs(Bounds(object.parent).left - Bounds(ForeverTVFrame).left - 48) < 0.001 then cell = object end
+            end
+            local function Total()
+                local c = cell.colours[1]
+                assert(c[3] == 0)
+                return math.floor((c[1] * 255 - 80) / 25 + 0.5) * 8 + math.floor((c[2] * 255 - 80) / 25 + 0.5)
+            end
+            assert(cell.parent:IsShown() and Total() == 0, "always shown, so the first press counts")
+            local function Press(text, key)
+                for _, object in ipairs(Objects) do
+                    if object.text == text and object.kind == "Button" then object.scripts.OnClick(object) end
+                end
+                local face
+                for _, object in ipairs(Objects) do
+                    if object.parent == key and object.kind == "Texture" and not face then face = object end
+                end
+                local up = face.texCoords[3]
+                key.scripts.OnMouseDown(key)
+                assert(face.texCoords[3] > up, "the key goes down")
+                key.scripts.OnMouseUp(key)
+                assert(face.texCoords[3] == up)
+                key.scripts.OnClick(key)
+            end
+            Press("+10s", ForeverTVSkip3)
+            assert(Total() == 2, "the plain button and the casing's key")
+            Press("+1m", ForeverTVSkip4)
+            assert(Total() == 14)
+            Press("-10s", ForeverTVSkip2)
+            assert(Total() == 12)
+            Press("-1m", ForeverTVSkip1)
+            assert(Total() == 0)
+            ForeverTV_Skip(-10)
+            assert(Total() == 63, "wraps")
+            SlashCmdList.FOREVERTV("skip 60")
+            assert(Total() == 5)
+            SlashCmdList.FOREVERTV("skip -30")
+            assert(Total() == 2 and ForeverTVFrame:IsShown())
+            """);
+    }
+
+    [Fact]
+    public void Every_key_binding_calls_an_existing_function_and_has_a_name()
+    {
+        var script = RunAddon("{ shown = true }");
+        var bindings = System.Xml.Linq.XDocument.Parse(ReadRepositoryFile("addon", "ForeverTV", "Bindings.xml")).Root!.Elements().ToList();
+        Assert.Equal(6, bindings.Count);
+        foreach (var binding in bindings)
+        {
+            Assert.Equal(DataType.String, script.Globals.Get("BINDING_NAME_" + binding.Attribute("name")!.Value).Type);
+            Assert.Equal(DataType.String, script.Globals.Get("BINDING_HEADER_" + binding.Attribute("header")!.Value).Type);
+            script.DoString(binding.Value);
+        }
+        script.DoString("""
+            assert(not ForeverTVFrame:IsShown() and ForeverTVDB.paused, "toggled and paused")
+            ForeverTV_Toggle()
+            ForeverTV_PlayPause()
+            assert(ForeverTVFrame:IsShown() and not ForeverTVDB.paused)
+            """);
+    }
+
+    [Fact]
+    public void The_minimap_button_toggles_pauses_moves_and_hides()
+    {
+        var script = RunAddon("{}");
+        script.DoString("""
+            local button = ForeverTVMinimapButton
+            assert(button:IsShown() and not ForeverTVFrame:IsShown())
+            button.scripts.OnClick(button, "LeftButton")
+            assert(ForeverTVFrame:IsShown())
+            button.scripts.OnClick(button, "RightButton")
+            assert(ForeverTVDB.paused and ForeverTVFrame:IsShown())
+            button.scripts.OnClick(button, "LeftButton")
+            assert(not ForeverTVFrame:IsShown())
+            local x, y = Minimap:GetCenter()
+            CursorX, CursorY = x, y + 200
+            button.scripts.OnDragStart(button)
+            button.scripts.OnUpdate(button)
+            button.scripts.OnDragStop(button)
+            assert(math.abs(ForeverTVDB.minimapAngle - 90) < 0.001 and not button.scripts.OnUpdate)
+            ForeverTVFrame.scale = 1 -- the host resolves anchors without scales
+            button.scripts.OnEnter(button)
+            assert(GameTooltip:IsShown() and GameTooltip.text == "Gazzik's TV")
+            SlashCmdList.FOREVERTV("minimap")
+            assert(not button:IsShown() and ForeverTVDB.noMinimap)
+            local toggle = ForeverTVSettings.buttons.minimap
+            toggle.scripts.OnClick(toggle)
+            assert(button:IsShown() and toggle.text == "Minimap icon: on")
             """);
     }
 

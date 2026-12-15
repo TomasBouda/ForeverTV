@@ -157,12 +157,57 @@ public class MarkerTests
         Assert.Null(tracker.Tick(screen.Width, screen.Height).Subtitles);
     }
 
+    [Fact]
+    public void Every_skip_total_is_read_and_makes_no_extra_marker()
+    {
+        for (var total = 0; total < MarkerDetector.SkipTotals; total++)
+        {
+            var screen = new FakeScreen(400, 300);
+            var video = new VideoRect(40, 40, 240, 183);
+            screen.PaintFrame(video);
+            screen.PaintPlayState(video, total % 2 == 0);
+            screen.PaintSubtitles(video, true);
+            screen.PaintSkip(video, total);
+            var result = new MarkerTracker(screen, () => 0).Tick(screen.Width, screen.Height);
+
+            Assert.Equal(video, result.Rect);
+            Assert.Equal(4, FindAll(screen).Count);
+            Assert.Equal(total, result.Skip);
+            Assert.Equal(true, result.Subtitles);
+        }
+    }
+
+    [Fact]
+    public void Skip_is_unknown_without_the_cell()
+    {
+        var screen = new FakeScreen(1280, 720);
+        screen.PaintFrame(Video);
+        Assert.Null(new MarkerTracker(screen, () => 0).Tick(screen.Width, screen.Height).Skip);
+    }
+
+    [Fact]
+    public void Skips_follow_the_change_of_the_total_both_ways_round()
+    {
+        var skips = new SkipCounter();
+        Assert.Equal(0, skips.Update(true, 5)); // The base.
+        Assert.Equal(10, skips.Update(true, 6));
+        Assert.Equal(0, skips.Update(true, null)); // One unreadable capture.
+        Assert.Equal(-60, skips.Update(true, 0));
+        Assert.Equal(-10, skips.Update(true, 63));
+        Assert.Equal(60, skips.Update(true, 5));
+        // A /reload hides the TV and starts the total at 0 again: not a skip.
+        Assert.Equal(0, skips.Update(false, null));
+        Assert.Equal(0, skips.Update(true, 0));
+        Assert.Equal(10, skips.Update(true, 1));
+    }
+
     [Theory]
     [InlineData(null, CompatibilityProblem.None)]
     [InlineData(0, CompatibilityProblem.AddonTooOld)]
     [InlineData(1, CompatibilityProblem.None)]
     [InlineData(2, CompatibilityProblem.None)]
-    [InlineData(3, CompatibilityProblem.AppTooOld)]
+    [InlineData(3, CompatibilityProblem.None)]
+    [InlineData(4, CompatibilityProblem.AppTooOld)]
     public void Compatibility_compares_the_addon_protocol(int? addon, CompatibilityProblem expected)
     {
         Assert.Equal(expected, Compatibility.Check(addon));

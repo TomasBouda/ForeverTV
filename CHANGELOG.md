@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Features
+- Skip keys on the TV: back or forward 10 seconds or 1 minute. They are on the casing's bottom rail and in the plain
+  frame's footer; quick presses add up, and the app shows the skip and the new time over the video. Also
+  `/ftv skip 30` and `/ftv skip -30`.
+- Key bindings (Options, Keybindings, Gazzik's TV): turn the TV on or off, play or pause, and the four skips.
+- A minimap button: click turns the TV on or off, right click plays or pauses, drag moves it. `/ftv minimap` or the
+  plain frame's settings hide it.
+
+### Changes
+- This addon needs app 0.4.0 or newer; an older app says so over the video.
+
+### Bug fixes
+- The video no longer disappears and pauses when you hover the volume knob, or another control, with the TV near the
+  edge of the screen. The tooltip covered one of the TV's corner markers; tooltips now always stay off the TV.
+
 ## 0.3.0 — 2026-12-08
 
 ### Features

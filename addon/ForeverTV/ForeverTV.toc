@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: Gazzik's TV
 ## Notes: Gazzik's TV: YouTube in WoW Forever on a goblin TV. Needs the Gazzik's TV app for Windows (ForeverTV). /ftv
+## IconTexture: Interface\AddOns\ForeverTV\art\icon
 ## Author: Tomas Bouda
 ## Version: 0.3.0
 ## SavedVariables: ForeverTVDB

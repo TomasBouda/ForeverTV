@@ -1,0 +1,20 @@
+<Bindings>
+  <Binding name="FOREVERTV_TOGGLE" header="FOREVERTV">
+    ForeverTV_Toggle()
+  </Binding>
+  <Binding name="FOREVERTV_PLAY" header="FOREVERTV">
+    ForeverTV_PlayPause()
+  </Binding>
+  <Binding name="FOREVERTV_BACK60" header="FOREVERTV">
+    ForeverTV_Skip(-60)
+  </Binding>
+  <Binding name="FOREVERTV_BACK10" header="FOREVERTV">
+    ForeverTV_Skip(-10)
+  </Binding>
+  <Binding name="FOREVERTV_FORWARD10" header="FOREVERTV">
+    ForeverTV_Skip(10)
+  </Binding>
+  <Binding name="FOREVERTV_FORWARD60" header="FOREVERTV">
+    ForeverTV_Skip(60)
+  </Binding>
+</Bindings>

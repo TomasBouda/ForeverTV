@@ -135,6 +135,33 @@ public static class MarkerDetector
         return null;
     }
 
+    /// <summary>Seconds in one step of the skip cell, and the totals it can carry before it starts again at 0.</summary>
+    public const int SkipStepSeconds = 10, SkipTotals = 64;
+
+    /// <summary>Red or green of the skip cell for an octal digit.</summary>
+    public static int SkipLevel(int digit) => 80 + 25 * digit;
+
+    /// <summary>
+    /// The fifth cell right of the top-left marker carries the addon's running total of 10-second skips, modulo 64
+    /// (ADR 0018): the high octal digit in red, the low one in green, no blue. Red never drops to the marker green's
+    /// level, so it is never a marker hue. Null when the cell is not there or a channel lies between two digits.
+    /// </summary>
+    public static int? ReadSkip(PixelRegion region, MarkerHit topLeft)
+    {
+        var x = topLeft.X - region.OriginX + MarkerWidth + 4 * CellSize + CellSize / 2;
+        var y = topLeft.Y - region.OriginY + CellSize / 2;
+        if (x < 0 || y < 0 || x >= region.Width || y >= region.Height) return null;
+        var i = (y * region.Width + x) * 4;
+        if (region.Pixels[i] > 30) return null;
+        return Digit(region.Pixels[i + 2]) is { } high && Digit(region.Pixels[i + 1]) is { } low ? high * 8 + low : null;
+
+        static int? Digit(int level)
+        {
+            var digit = (int)Math.Round((level - SkipLevel(0)) / 25.0, MidpointRounding.AwayFromZero);
+            return digit is >= 0 and < 8 && Math.Abs(level - SkipLevel(digit)) <= 8 ? digit : null;
+        }
+    }
+
     private static bool Matches(PixelRegion r, int x, int y, Pattern p) =>
         HueAt(r, x, y) == p.A && HueAt(r, x + CellSize, y) == p.B && HueAt(r, x + 2 * CellSize, y) == p.C;
 

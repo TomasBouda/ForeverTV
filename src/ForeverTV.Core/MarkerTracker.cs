@@ -12,11 +12,11 @@ public enum ScanKind { Local, Full }
 
 /// <summary>
 /// Playing is the addon's play/pause state, Volume its volume step (0 to <see cref="MarkerDetector.VolumeSteps"/>) and
-/// Protocol the addon's protocol number (ADR 0016) and Subtitles its CC switch (ADR 0017), each null when it was not
-/// readable in this tick.
+/// Protocol the addon's protocol number (ADR 0016), Subtitles its CC switch (ADR 0017) and Skip its running total of skips
+/// (ADR 0018), each null when it was not readable in this tick.
 /// </summary>
 public sealed record TrackResult(VideoRect? Rect, ScanKind Scan, int NextDelayMs, bool? Playing = null, int? Volume = null,
-    int? Protocol = null, bool? Subtitles = null);
+    int? Protocol = null, bool? Subtitles = null, int? Skip = null);
 
 /// <summary>
 /// Follows the markers. Normally it reads small areas around where each marker should be; when one is missing it scans
@@ -71,8 +71,9 @@ public sealed class MarkerTracker(IRegionCapture capture, Func<long>? clockMs = 
             var volume = topLeftRegion is null ? null : MarkerDetector.ReadVolume(topLeftRegion, topLeft);
             var protocol = topLeftRegion is null ? null : MarkerDetector.ReadProtocol(topLeftRegion, topLeft);
             var subtitles = topLeftRegion is null ? null : MarkerDetector.ReadSubtitles(topLeftRegion, topLeft);
+            var skip = topLeftRegion is null ? null : MarkerDetector.ReadSkip(topLeftRegion, topLeft);
             return new TrackResult(found, scan, now - _lastMoved < MovingWindowMs ? MovingDelayMs : StillDelayMs, playing, volume,
-                protocol, subtitles);
+                protocol, subtitles, skip);
         }
 
         _last = null;

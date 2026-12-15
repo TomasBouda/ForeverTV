@@ -17,3 +17,5 @@
 - [0015. YouTube subtitles are off by default, with a tray switch](0015-subtitles-off-by-default.md)
 - [0016. The addon sends a protocol number; the app warns on a mismatch](0016-addon-app-protocol-check.md)
 - [0017. A CC switch in the TV, sent in a fourth colour cell](0017-cc-switch-in-the-tv.md)
+- [0018. Skip keys on the TV, sent as a running total in a fifth colour cell](0018-skip-keys.md)
+- [0019. Own tooltip placement, key bindings and a minimap button](0019-tooltips-keys-and-minimap-button.md)

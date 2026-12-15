@@ -234,6 +234,7 @@ internal static class Program
             var lostWatch = new Stopwatch();
             int? addonProtocol = null;
             bool? appliedSubtitles = null;
+            var skips = new SkipCounter();
             var visibleTicks = 0;
             CompatibilityProblem? shownProblem = null;
             var wasForeground = true;
@@ -256,7 +257,7 @@ internal static class Program
                 }
                 game = locator.Refresh(game);
                 capture.Window = game;
-                if (game is null || IsIconic(game.Handle)) { Hide(); Thread.Sleep(game is null ? 0 : 100); continue; }
+                if (game is null || IsIconic(game.Handle)) { skips.Update(false, null); Hide(); Thread.Sleep(game is null ? 0 : 100); continue; }
 
                 var foreground = GetForegroundWindow() == game.Handle;
                 if (wasForeground && !foreground) foregroundLosses++;
@@ -317,6 +318,13 @@ internal static class Program
                         settings.Save();
                         overlay.SetSubtitles(cc);
                     });
+                }
+
+                // The skip keys (ADR 0018): the addon's total changed by this many seconds.
+                if (skips.Update(result.Rect is not null, result.Skip) is var skipSeconds && skipSeconds != 0)
+                {
+                    Report($"Skip {skipSeconds:+0;-0} s (addon)");
+                    Post(() => overlay.Skip(skipSeconds));
                 }
 
                 // Addon and app versions (ADR 0016): decided on the first protocol reading, or after ~90 ticks of TV without

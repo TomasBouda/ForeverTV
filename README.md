@@ -42,14 +42,20 @@ Volume: click the copper knob under TUNE in the casing or the Vol button in the 
 the mouse wheel over it, or `/ftv vol 0-10` (`+` and `-` step). The app shows a VOL bar over the video. Until you set
 it, the video keeps YouTube's own volume.
 
+Skip: the keys on the casing's bottom rail or in the plain frame's footer go back or forward 10 seconds or 1 minute;
+`/ftv skip 30` and `/ftv skip -30` take any number of seconds, rounded to tens. The app shows the new time over the video.
+
+Keys: Options, Keybindings, Gazzik's TV has the TV on/off, play/pause and the four skips; none is bound at first. The
+minimap button turns the TV on or off (left click) and plays or pauses (right click); `/ftv minimap` hides it.
+
 Subtitles: the CC switch on the casing's settings board, the Subtitles row in the plain frame's settings, `/ftv cc`
 (`on`, `off`) or the tray menu. They are off by default.
 
 `/ftv reset` (or the RESET pad in the casing's settings drawer) puts the TV back to its default size in the middle of
 the screen. The frame never grows larger than the screen, so the resize corner stays reachable.
 
-The gear in the plain frame's title bar opens its settings beside the frame: lock, tooltips, picture size S/M/L,
-reset and a switch to the TV casing (the casing keeps them in its settings drawer).
+The gear in the plain frame's title bar opens its settings beside the frame: lock, tooltips, subtitles, minimap icon,
+picture size S/M/L, reset and a switch to the TV casing (the casing keeps them in its settings drawer).
 
 ### Browser extension
 

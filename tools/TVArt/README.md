@@ -44,6 +44,8 @@ Rectangles are half-open `(left, top, right, bottom)` with a top-left origin. Lu
 | `antenna.tga` | 128 x 128 | `(0,0,128,128)` | Rabbit ears, displayed 104 x 104 above the top rail. |
 | `badge.tga` | 256 x 32 | `(0,0,146,24)` | Nameplate, 146 x 24, centred on the top rail. |
 | `volume.tga` | 256 x 256 | cell n `(64*(n mod 4)+2, 64*floor(n/4)+2)`, 60 x 60 | The TUNE knob with a copper dial at volume step n (0-10), pointer from 7:30 to 4:30; 42 x 42 at column `(9,-46)`. |
+| `keys.tga` | 256 x 128 | slot `(0,0)` 106 x 16; key i `(32*i,32)` up and `(32*i,56)` pressed, 24 x 12 | The skip keys (ADR 0018), drawn by `keys/make-svg.mjs` and built by `make-keys.ps1`, not by `make-art.py`. |
+| `icon.tga` | 64 x 64 | whole | The minimap and addon list icon, from the repository's `icon.png`, also by `make-keys.ps1`. |
 | `switches.tga` | 128 x 128 | `(0,0,64,64)` | Playing TUNE, 42 x 42 at column `(9,-4)`. |
 | | | `(64,0,128,64)` | Paused TUNE, same place. |
 | | | `(0,64,64,128)` | Power switch, 44 x 44 at column `(8,-84)`. |

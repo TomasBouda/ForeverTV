@@ -11,8 +11,8 @@ public static class Compatibility
     /// <summary>Addons from before the protocol cell (0.1.0, 0.2.0): markers, play state and volume cells.</summary>
     public const int LegacyProtocol = 1;
 
-    /// <summary>The protocol this app reads: protocol 1 plus the protocol and subtitles cells.</summary>
-    public const int AppProtocol = 2;
+    /// <summary>The protocol this app reads: 2 added the protocol and subtitles cells, 3 the skip cell (ADR 0018).</summary>
+    public const int AppProtocol = 3;
 
     /// <summary>The oldest addon protocol this app still works with.</summary>
     public const int MinAddonProtocol = 1;

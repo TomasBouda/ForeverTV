@@ -40,7 +40,9 @@ function methods:SetHeight(height) self.height = height; SizeChanged(self) end
 function methods:GetWidth() return self.width end
 function methods:GetHeight() return self.height end
 function methods:SetScale(scale) self.scale = scale end
-function methods:GetEffectiveScale() return self.scale or 1 end
+function methods:GetEffectiveScale()
+    return (self.scale or 1) * (self.parent and self.parent:GetEffectiveScale() or 1)
+end
 function methods:SetFrameLevel(level) self.level = level end
 function methods:GetFrameLevel() return self.level or 1 end
 function methods:SetFrameStrata(strata) self.strata = strata end
@@ -59,6 +61,9 @@ function methods:RegisterForDrag(button) self.drag = button end
 function methods:SetScript(event, handler) self.scripts[event] = handler end
 function methods:GetScript(event) return self.scripts[event] end
 function methods:RegisterEvent(event) self.events[event] = true end
+function methods:SetWordWrap(value) self.wordWrap = value end
+function methods:SetMask(path) self.mask = path end
+function methods:SetHighlightTexture(path) self.highlight = path end
 function methods:SetJustifyH(value) self.justify = value end
 function methods:SetText(text) self.text = text end
 function methods:SetTextColor(...) self.textColour = { ... } end
@@ -105,6 +110,11 @@ GameTooltip = Object("GameTooltip", "GameTooltip", UIParent)
 DEFAULT_CHAT_FRAME = Object("Frame", "ChatFrame1", UIParent)
 function methods:AddMessage(text) self.lastMessage = text end
 GameTooltip:Hide()
+GameTooltip:SetSize(220, 60)
+Minimap = Object("Frame", "Minimap", UIParent)
+Minimap:SetSize(140, 140)
+Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -20, -20)
+function GetCursorPosition() return CursorX, CursorY end
 function methods:SetOwner(owner, anchor) self.owner, self.anchor = owner, anchor end
 function methods:GetOwner() return self.owner end
 function methods:SetText(text) self.text = text; self.lines = {} end
@@ -160,6 +170,8 @@ end
 function methods:GetLeft() return Bounds(self).left end
 function methods:GetRight() local b = Bounds(self) return b.left + b.width end
 function methods:GetTop() return 1080 - Bounds(self).top end
+function methods:GetBottom() local b = Bounds(self) return 1080 - b.top - b.height end
+function methods:GetCenter() local b = Bounds(self) return b.left + b.width / 2, 1080 - b.top - b.height / 2 end
 
 function OriginalGeometry()
     local parts = {}

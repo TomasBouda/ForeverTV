@@ -164,6 +164,12 @@ internal sealed class OverlayForm : Form
             _ = core.ExecuteScriptAsync($"setVolume({_volume}, {(show ? "true" : "false")})");
     }
 
+    /// <summary>Skips forward, or back when negative, and shows the skip and the new time over the video for 2 s.</summary>
+    public void Skip(int seconds)
+    {
+        if (_pageReady && _current is not null && _view?.CoreWebView2 is { } core) _ = core.ExecuteScriptAsync($"skip({seconds})");
+    }
+
     private void LoadCurrent()
     {
         if (!_pageReady || _current is null || _view?.CoreWebView2 is not { } core) return;
@@ -315,7 +321,7 @@ internal sealed class OverlayForm : Form
         }
     }
 
-    // The app calls loadVideo, setPlaying, setVolume, setCaptions, setNotice and command. The player ignores commands until it is ready, so the wanted
+    // The app calls loadVideo, setPlaying, setVolume, setCaptions, skip, setNotice and command. The player ignores commands until it is ready, so the wanted
     // state is sent again for a few seconds after the iframe loads and after every change.
     private const string PlayerPage = """
         <!DOCTYPE html>
@@ -326,11 +332,15 @@ internal sealed class OverlayForm : Form
           font:bold 15px Consolas,monospace;color:#38ff7a;text-shadow:0 0 6px rgba(56,255,122,.7)}
         #osd i{width:9px;height:16px;background:rgba(77,191,115,.18)}
         #osd i.on{background:#4dbf73;box-shadow:0 0 5px rgba(77,191,115,.8)}
+        #skip{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);display:none;white-space:pre;
+          padding:6px 10px;background:rgba(3,8,5,.82);border-radius:4px;pointer-events:none;
+          font:bold 15px Consolas,monospace;color:#38ff7a;text-shadow:0 0 6px rgba(56,255,122,.7)}
         #notice{position:fixed;left:0;right:0;top:0;display:none;padding:8px 12px;background:rgba(40,20,0,.88);
           font:bold 14px Consolas,monospace;color:#ffc850;text-align:center;pointer-events:none}</style>
         </head><body>
         <iframe id="player" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
         <div id="notice"></div>
+        <div id="skip"></div>
         <div id="osd">VOL&nbsp;<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <script>
         let wanted = true, wantedVolume = null, wantedCaptions = false, lastState = null, lastTitle = null;
@@ -357,17 +367,44 @@ internal sealed class OverlayForm : Form
           const lit = Math.round(volume / 10);
           osd.querySelectorAll('i').forEach((segment, index) => segment.className = index < lit ? 'on' : '');
           osd.style.display = 'flex';
+          skipBox.style.display = 'none';
           clearTimeout(osdTimer);
           osdTimer = setTimeout(() => osd.style.display = 'none', 2000);
         }
         function setVolume(volume, show) { wantedVolume = volume; sendForAWhile(); if (show) showVolume(volume); }
+        // Skips (ADR 0018). The player reports its time only now and then, so the time since the last report is added, and
+        // presses in quick succession count from the previous target, not from a report that is still on its way.
+        const skipBox = document.getElementById('skip');
+        let time = null, timeAt = 0, duration = 0, rate = 1, skipTarget = 0, skipSum = 0, skipAt = -1e9, skipTimer = null;
+        const clock = s => {
+          s = Math.floor(s);
+          const pad = n => String(n).padStart(2, '0'), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+          return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60);
+        };
+        function skip(seconds) {
+          if (time === null) return;
+          const now = performance.now(), again = now - skipAt < 1500;
+          const from = again ? skipTarget : time + (lastState === 1 ? (now - timeAt) / 1000 * rate : 0);
+          skipTarget = Math.max(0, from + seconds);
+          if (duration > 0) skipTarget = Math.min(skipTarget, Math.max(0, duration - 1));
+          skipSum = again ? skipSum + seconds : seconds;
+          skipAt = now;
+          command('seekTo', [skipTarget, true]);
+          sendForAWhile();
+          const size = Math.abs(skipSum), amount = size < 60 ? size + ' s' : clock(size);
+          skipBox.textContent = (skipSum < 0 ? '<< -' : '>> +') + amount + '   ' + clock(skipTarget) + (duration > 0 ? ' / ' + clock(duration) : '');
+          skipBox.style.display = 'block';
+          osd.style.display = 'none';
+          clearTimeout(skipTimer);
+          skipTimer = setTimeout(() => skipBox.style.display = 'none', 2000);
+        }
         // A version mismatch between the addon and the app stays over the video until it is fixed (ADR 0016).
         function setNotice(text) {
           const notice = document.getElementById('notice');
           notice.textContent = text || '';
           notice.style.display = text ? 'block' : 'none';
         }
-        function loadVideo(url, playing) { wanted = playing; lastState = null; lastTitle = null; player.src = url; }
+        function loadVideo(url, playing) { time = null; duration = 0; skipAt = -1e9; wanted = playing; lastState = null; lastTitle = null; player.src = url; }
         // Report state, title and errors to the app, so the log shows whether commands arrived.
         const names = { '-1': 'unstarted', '0': 'ended', '1': 'playing', '2': 'paused', '3': 'buffering', '5': 'cued' };
         window.addEventListener('message', event => {
@@ -377,6 +414,9 @@ internal sealed class OverlayForm : Form
           if (data.event === 'onError') { report('error', data.info); return; }
           if (data.event === 'onApiChange') { applyCaptions(); return; }
           const info = data.info || {};
+          if (typeof info.duration === 'number') duration = info.duration;
+          if (typeof info.playbackRate === 'number') rate = info.playbackRate;
+          if (typeof info.currentTime === 'number') { time = info.currentTime; timeAt = performance.now(); }
           if (typeof info.playerState === 'number' && info.playerState !== lastState) {
             lastState = info.playerState;
             if (info.playerState === 1) applyCaptions();
