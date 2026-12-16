@@ -5,8 +5,10 @@ Watch YouTube inside WoW Forever on a Gazzik Industries television. Put a TV any
 **This addon does nothing on its own.** You need:
 
 1. this addon,
-2. the free [ForeverTV app for Windows](https://github.com/TomasBouda/ForeverTV/releases) (it sits in the tray and updates itself), and
-3. optionally the **ForeverTV - Play in WoW** browser extension for Edge or Chrome, for the one-click button on YouTube. Without it, copy a YouTube link and choose *Paste YouTube link* in the tray menu.
+2. the free [Gazzik's TV app for Windows](https://github.com/TomasBouda/ForeverTV/releases/latest) (ForeverTV, it sits in the tray and can update itself), and
+3. optionally the **Gazzik's TV - Play in WoW** browser extension for Edge or Chrome, for the one-click button on YouTube (download it from the same page). Without it, copy a YouTube link and choose *Paste YouTube link* in the tray menu.
+
+Keep the addon and the app on the same version; the TV tells you when one of them is too old.
 
 The game must run windowed or maximized (not exclusive fullscreen).
 
@@ -15,9 +17,11 @@ The game must run windowed or maximized (not exclusive fullscreen).
 Addons cannot play video, so the addon draws a frame with small markers in its corners, and the app places its own video window exactly over that frame. Move or resize the frame and the video follows. The video lets your clicks through, stays above WoW and hides when WoW is minimized.
 
 - **One click from YouTube:** the gold TV button in the YouTube player bar, the toolbar icon, or right-click any YouTube link and choose *Play in WoW*. The video continues in the game from the same second and the browser tab pauses.
-- **Goblin TV casing** (`/ftv tv`): a hand-painted brass and copper set with rabbit ears. Turn the TUNE dial to play or pause, flip the power switch to hide it, and drag the brass crank to resize.
-- **Plain frame** if you prefer a clean look, with its own Pause/Play button.
-- **Works in combat:** pause, play, show and hide.
+- **Goblin TV casing** (`/ftv tv`): a hand-painted brass and copper set with rabbit ears. The TUNE dial plays and pauses, the copper knob sets the volume, the power switch hides the TV and the brass crank resizes it. A settings drawer slides out of its side.
+- **Skip keys:** back or forward 10 seconds or 1 minute. The new time shows over the video.
+- **Subtitles:** turn YouTube subtitles on or off from the game.
+- **Key bindings** (Options, Keybindings, Gazzik's TV) for the TV, play/pause and the skips, and a **minimap button**: click turns the TV on or off, right click plays or pauses, drag moves it.
+- **Plain frame** if you prefer a clean look, with the same controls.
 
 ## What you should know before you install it
 
@@ -33,11 +37,16 @@ Addons cannot play video, so the addon draws a frame with small markers in its c
 | `/ftv` | Shows or hides the TV |
 | `/ftv tv` | Switches between the goblin TV casing and the plain frame (remembered) |
 | `/ftv pause` / `/ftv play` | Pauses or resumes the video |
+| `/ftv skip 30` / `/ftv skip -30` | Skips forward or back, in steps of 10 seconds |
+| `/ftv vol 0-10` | Sets the volume; `/ftv vol +` and `/ftv vol -` change it by one step |
+| `/ftv cc` | Turns subtitles on or off |
+| `/ftv minimap` | Shows or hides the minimap button |
+| `/ftv reset` | Default size, back in the middle of the screen |
 
 ## Getting started
 
-1. Install this addon and start the ForeverTV app (it goes to the tray).
-2. In game type `/ftv` and put the frame where you want it.
+1. Install this addon and start the Gazzik's TV app (it goes to the tray).
+2. In game type `/ftv` or click the minimap button, and put the TV where you want it.
 3. In the tray menu choose *Paste YouTube link*, or install the extension: in the tray menu choose *Pair browser*, paste the token in the extension's options and press *Save and test*.
 
 ## Help and feedback

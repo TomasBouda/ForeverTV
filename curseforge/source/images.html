@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8">
+<!-- The gallery pictures; make-images.ps1 opens this page with #<id> and takes a screenshot of that card. -->
+<style>
+*{box-sizing:border-box}body{margin:0;background:#000;font-family:"Segoe UI",sans-serif;color:#ecdcc4}
+.card{position:relative;width:1600px;height:900px;background:#000;overflow:hidden;display:none}.card:target{display:block}
+#summary{width:2000px;height:568px}
+h1,h2{font-family:Georgia,serif;margin:0;font-weight:bold;background:linear-gradient(#ffe28c,#c48028);-webkit-background-clip:text;color:transparent}
+h2{font-size:50px;line-height:62px}p{margin:0;font-size:27px;line-height:38px;color:#cbb999}b{color:#ffd56a;font-weight:600}
+.crop{position:absolute;overflow:hidden}.crop>.r{position:absolute;width:1920px;height:1080px}
+.video{position:absolute;left:480px;top:266px;width:960px;height:552px;background:url(gazzik-workshop.png) 50% 22%/cover}
+.frame{background:#000;overflow:hidden}.frame img{position:absolute;width:1371.4px;left:-201.7px;top:-6px;clip-path:inset(1.1% 21.55% 6% 21%)}
+.bar{position:absolute;left:0;right:0;bottom:0;height:76px;background:linear-gradient(transparent,rgba(0,0,0,.8));color:#fff;font:500 14px Roboto,"Segoe UI",sans-serif}
+.bar i{position:absolute;left:12px;right:12px;bottom:40px;height:3px;background:linear-gradient(90deg,#f03 6.1%,#aaa 6.1% 14%,#777 14%)}
+.bar u{position:absolute;left:calc(12px + 5.9%);bottom:35px;width:13px;height:13px;margin-left:-6px;border-radius:50%;background:#f03}
+.bar svg{left:18px;top:auto;bottom:9px}.bar span{position:absolute;left:92px;bottom:11px}
+.title{position:absolute;left:0;right:0;top:0;height:74px;padding:14px 18px;background:linear-gradient(rgba(0,0,0,.75),transparent);color:#fff;font:500 18px Roboto,"Segoe UI",sans-serif}
+.frame .osd{bottom:13%}
+.osd{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);padding:6px 10px;background:rgba(3,8,5,.82);border-radius:4px;white-space:pre;
+ font:bold 15px Consolas,monospace;color:#38ff7a;text-shadow:0 0 6px rgba(56,255,122,.7)}
+svg{position:absolute;left:0;top:0}.l{position:absolute;font-size:23px;line-height:30px;color:#cbb999}.l b{display:block;font-size:27px}
+</style>
+<body><script>
+// ?frame=<picture> puts a frame of a real video on the screen instead of the painting (make-images.ps1 -Frame).
+const frame = new URLSearchParams(location.search).get('frame');
+const player = `<img src="${frame}"><div class="title">Rick Astley - Never Gonna Give You Up (Official Video)</div><div class="bar"><i></i><u></u><svg width="70" height="22" fill="#fff"><path d="M2 3h5v16H2zM12 3h5v16h-5zM40 8h4l6-5v16l-6-5h-4zM53 7q4 4 0 8v-8z"/></svg><span>0:13 / 3:33</span></div>`;
+// A crop of a 1920 x 1080 render, with the picture where the app puts its video (marker to marker).
+function tv(render, x, y, w, h, left, top, scale, video, osd) {
+  return `<div class="crop" style="left:${left}px;top:${top}px;width:${w * scale}px;height:${h * scale}px"><div class="r" style="transform-origin:0 0;transform:scale(${scale}) translate(${-x}px,${-y}px);background:url(render-${render}.png)">${video ? `<div class="video${frame ? ' frame' : ''}">${frame ? player : ''}${osd ? `<div class="osd">${osd}</div>` : ''}</div>` : ''}</div></div>`;
+}
+const card = (id, html) => document.write(`<div class="card" id="${id}">${html}</div>`);
+const casing = [446, 140, 1066, 706];
+
+card('summary', tv('casing', ...casing, 50, 22, .742, true) +
+  `<img src="../../tools/Icon/icon-painted.png" style="position:absolute;left:930px;top:56px;width:140px">
+   <h1 style="position:absolute;left:926px;top:204px;font-size:126px;line-height:150px">Gazzik's TV</h1>
+   <p style="position:absolute;left:932px;top:372px;font-size:43px;line-height:54px;color:#ecdcc4">YouTube on a goblin TV inside WoW Forever</p>
+   <p style="position:absolute;left:932px;top:440px;font-size:31px;line-height:42px">One click from your browser. Clicks go through to the game.</p>`);
+
+card('tv', tv('casing', ...casing, 267, 14, 1, true, '&gt;&gt; +10 s   0:13 / 3:33') +
+  `<div style="position:absolute;left:0;right:0;top:748px;text-align:center"><h2>Your video, right in the game</h2>
+   <p style="margin-top:8px">Put the TV anywhere, at any size. It keeps playing while you quest.</p></div>`);
+
+// Control positions in the render -> leader lines to the labels.
+const at = (x, y) => [x - casing[0] + 40, y - casing[1] + 20];
+const labels = [[1476, 291, 56, 'TUNE', 'Play or pause'], [1476, 333, 144, 'Volume', 'Click, or turn the mouse wheel'], [1476, 371, 233, 'Power switch', 'Hides the TV'],
+  [1507, 396, 322, 'Latch', 'Opens the settings drawer'], [1491, 828, 660, 'Crank', 'Drag it to resize the TV']];
+card('controls', tv('casing', ...casing, 40, 20, 1, true) +
+  `<svg width="1600" height="900" fill="none" stroke="#ffd56a" stroke-width="2">${labels.map(([x, y, ty]) => { const [a, b] = at(x, y); return `<circle cx="${a}" cy="${b}" r="4" fill="#ffd56a" stroke="#000"/><path d="M${a + 4} ${b} L1130 ${ty + 18} H1156"/>`; }).join('')}
+   <path d="M554 722 V768"/></svg>` +
+  labels.map(([, , ty, t, d]) => `<div class="l" style="left:1168px;top:${ty}px"><b>${t}</b>${d}</div>`).join('') +
+  tv('casing', 900, 817, 120, 23, 374, 770, 3, false) +
+  `<div class="l" style="left:770px;top:768px"><b>Skip keys</b>Back or forward 1 minute and 10 seconds</div>`);
+
+const board = [['LOCK', 'Keeps the TV where it is'], ['ANT', 'Antenna up or down'], ['TIPS', 'Tooltips on or off'], ['CASE', 'Takes the casing off'],
+  ['SIZE', 'Small, medium or large picture'], ['CC', 'YouTube subtitles'], ['RESET', 'Default size, middle of the screen']];
+card('settings', tv('drawer', 1444, 236, 172, 252, 60, 40, 3.25, false) +
+  `<div style="position:absolute;left:700px;top:84px;width:850px"><h2>The settings drawer</h2>
+   <p style="margin:10px 0 26px">It slides out of the side of the TV.</p>
+   ${board.map(([t, d]) => `<p style="display:flex;margin-bottom:17px"><b style="width:150px">${t}</b><span>${d}</span></p>`).join('')}
+   <p style="margin-top:34px;font-style:italic">Open the board, too. Something has to power this thing.</p></div>`);
+
+card('plain', tv('plain', 470, 236, 1116, 608, 242, 60, 1, true) +
+  `<div style="position:absolute;left:0;right:0;top:708px;text-align:center"><h2>Prefer it plain?</h2>
+   <p style="margin-top:8px">The same controls in a simple frame. <b>/ftv tv</b> switches between the two.</p></div>`);
+</script></body>
