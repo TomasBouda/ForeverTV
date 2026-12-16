@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-16
 
 ### Features
 - Skip keys on the TV: back or forward 10 seconds or 1 minute. They are on the casing's bottom rail and in the plain
